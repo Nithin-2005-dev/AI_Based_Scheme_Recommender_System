@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatNumber, translateCategory, translateProfileSummaryValue } from "@/lib/i18nHelpers";
 
 interface Recommendation {
   scheme: {
@@ -30,28 +31,18 @@ interface Recommendation {
 
 export default function RecommendationsPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [profileSummary, setProfileSummary] = useState<Record<string, unknown>>({});
   const [expandedCards, setExpandedCards] = useState<Set<number>>(new Set());
   const [unreadCount, setUnreadCount] = useState(0);
 
-  useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    if (!token) {
-      router.push("/auth/login");
-      return;
-    }
-    api.getUnreadCount().then((d) => setUnreadCount(d.unread_count)).catch(() => {});
-    loadRecommendations();
-  }, [router]);
-
-  const loadRecommendations = async () => {
+  const loadRecommendations = useCallback(async () => {
     setLoading(true);
     try {
       // Exactly top 5 recommended schemes
-      const data = (await api.getRecommendations(5)) as {
+      const data = (await api.getRecommendations(5, language)) as {
         recommendations: Recommendation[];
         user_profile_summary: Record<string, unknown>;
       };
@@ -62,7 +53,17 @@ export default function RecommendationsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [language]);
+
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    api.getUnreadCount().then((d) => setUnreadCount(d.unread_count)).catch(() => {});
+    loadRecommendations();
+  }, [router, loadRecommendations]);
 
   const toggleExpand = (index: number) => {
     const newSet = new Set(expandedCards);
@@ -104,12 +105,13 @@ export default function RecommendationsPage() {
         {/* Profile Summary */}
         <div className="card" style={{ marginBottom: "2rem", background: "var(--bg-sidebar)" }}>
           <h4 style={{ marginBottom: "0.150rem" }}>{t("recommendations.profileSummary", "Your Profile Summary")}</h4>
-          <div style={{ display: "flex", gap: "0.150rem", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             {Object.entries(profileSummary)
               .filter(([, v]) => v !== null && v !== undefined && v !== "")
               .map(([k, v]) => (
                 <span key={k} className="badge badge-primary">
-                  {k.replace(/_/g, " ")}: {String(v)}
+                  {t(`recommendations.profileKeys.${k}`, k.replace(/_/g, " "))}:{" "}
+                  {translateProfileSummaryValue(k, v, t, language)}
                 </span>
               ))}
           </div>
@@ -186,7 +188,9 @@ export default function RecommendationsPage() {
                           {rec.scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                         </span>
                         {rec.scheme.scheme_category && (
-                          <span className="badge badge-warning">{rec.scheme.scheme_category.split(",")[0].trim()}</span>
+                          <span className="badge badge-warning">
+                            {translateCategory(rec.scheme.scheme_category.split(",")[0].trim(), t)}
+                          </span>
                         )}
                       </div>
                       <Link href={`/schemes/${rec.scheme.slug}`} style={{ textDecoration: "none" }}>
@@ -290,8 +294,8 @@ export default function RecommendationsPage() {
                           ))}
                         </div>
                       )}
-                      <div style={{ marginTop: "0.150rem", fontSize: "0.8125rem", color: "var(--text-muted)" }}>
-                        {t("recommendations.confidence", "Confidence")}: {Math.round(rec.confidence * 100)}% • {t("recommendations.score", "Score")}: {rec.score.toFixed(3)}
+                      <div style={{ marginTop: "0.5rem", fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+                        {t("recommendations.confidence", "Confidence")}: {formatNumber(Math.round(rec.confidence * 100), language)}% • {t("recommendations.score", "Score")}: {rec.score.toFixed(3)}
                       </div>
                     </div>
                   )}

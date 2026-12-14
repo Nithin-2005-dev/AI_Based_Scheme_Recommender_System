@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,8 +50,12 @@ export default function LoginPage() {
         justifyContent: "center",
         background: "linear-gradient(135deg, #0f2440 0%, #1a365d 50%, #2b6cb0 100%)",
         padding: "1.5rem",
+        position: "relative",
       }}
     >
+      <div style={{ position: "absolute", top: "1.25rem", right: "1.5rem" }}>
+        <LanguageSwitcher />
+      </div>
       <div className="card animate-slide-up" style={{ maxWidth: "440px", width: "100%", padding: "2.5rem" }}>
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <Link href="/" style={{ textDecoration: "none" }}>
@@ -131,7 +136,7 @@ export default function LoginPage() {
             disabled={loading}
             style={{ width: "100%", marginBottom: "1.5rem" }}
           >
-            {loading ? t("common.loading", "Signing in...") : t("auth.login", "Sign In")}
+            {loading ? t("auth.signingIn", "Signing in...") : t("auth.login", "Sign In")}
           </button>
         </form>
 

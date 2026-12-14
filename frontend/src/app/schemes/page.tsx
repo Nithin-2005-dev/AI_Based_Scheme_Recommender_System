@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatNumber, translateCategory } from "@/lib/i18nHelpers";
 
 interface Scheme {
   id: number;
@@ -20,7 +21,7 @@ interface Scheme {
 
 function SchemesContent() {
   const searchParams = useSearchParams();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [schemes, setSchemes] = useState<Scheme[]>([]);
   const [categories, setCategories] = useState<{ name: string; count: number }[]>([]);
   const [total, setTotal] = useState(0);
@@ -31,12 +32,7 @@ function SchemesContent() {
   const [selectedLevel, setSelectedLevel] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    loadSchemes();
-    loadCategories();
-  }, [page, selectedCategory, selectedLevel]);
-
-  const loadSchemes = async () => {
+  const loadSchemes = useCallback(async () => {
     setLoading(true);
     try {
       const data = (await api.getSchemes({
@@ -45,6 +41,7 @@ function SchemesContent() {
         category: selectedCategory,
         level: selectedLevel,
         search: searchQuery,
+        lang: language,
       })) as { schemes: Scheme[]; total: number; total_pages: number };
       setSchemes(data.schemes || []);
       setTotal(data.total || 0);
@@ -54,16 +51,21 @@ function SchemesContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, selectedCategory, selectedLevel, searchQuery, language]);
 
-  const loadCategories = async () => {
+  const loadCategories = useCallback(async () => {
     try {
       const cats = (await api.getCategories()) as { name: string; count: number }[];
       setCategories(cats.slice(0, 15));
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadSchemes();
+    loadCategories();
+  }, [loadSchemes, loadCategories]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,7 +91,7 @@ function SchemesContent() {
           <div>
             <h1>🏛️ {t("schemes.title", "Government Schemes")}</h1>
             <p style={{ color: "var(--text-secondary)" }}>
-              {t("schemes.schemesAvailable", `${total.toLocaleString()} schemes available`, { count: total })}
+              {t("schemes.schemesAvailable", `${formatNumber(total, language)} schemes available`, { count: formatNumber(total, language) })}
             </p>
           </div>
         </div>
@@ -120,7 +122,7 @@ function SchemesContent() {
             </div>
           </form>
           <div style={{ minWidth: "180px" }}>
-            <label className="label">{t("schemes.allCategories", "Category")}</label>
+            <label className="label">{t("schemes.categoryLabel", "Category")}</label>
             <select
               className="select"
               value={selectedCategory}
@@ -132,7 +134,7 @@ function SchemesContent() {
               <option value="">{t("schemes.allCategories", "All Categories")}</option>
               {categories.map((cat) => (
                 <option key={cat.name} value={cat.name}>
-                  {cat.name} ({cat.count})
+                  {translateCategory(cat.name, t)} ({formatNumber(cat.count, language)})
                 </option>
               ))}
             </select>
@@ -185,8 +187,8 @@ function SchemesContent() {
                         {scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                       </span>
                       {scheme.scheme_category && (
-                        <span className="badge badge-warning" style={{ fontSize: "0.68150rem" }}>
-                          {scheme.scheme_category.split(",")[0].trim().substring(0, 25)}
+                        <span className="badge badge-warning" style={{ fontSize: "0.75rem" }}>
+                          {translateCategory(scheme.scheme_category.split(",")[0].trim(), t)}
                         </span>
                       )}
                     </div>
@@ -222,8 +224,8 @@ function SchemesContent() {
                         alignItems: "center",
                       }}
                     >
-                      <span style={{ fontSize: "0.150rem", color: "var(--text-muted)" }}>
-                        👁️ {scheme.view_count} views
+                      <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        👁️ {t("schemes.viewsCount", `${formatNumber(scheme.view_count, language)} views`, { count: formatNumber(scheme.view_count, language) })}
                       </span>
                       <span style={{ color: "var(--primary-light)", fontSize: "0.8125rem", fontWeight: 600 }}>
                         {t("schemes.viewDetails", "View Details →")}
@@ -269,15 +271,18 @@ function SchemesContent() {
   );
 }
 
+function SchemesFallback() {
+  const { t } = useLanguage();
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {t("common.loading", "Loading...")}
+    </div>
+  );
+}
+
 export default function SchemesPage() {
   return (
-    <Suspense
-      fallback={
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<SchemesFallback />}>
       <SchemesContent />
     </Suspense>
   );

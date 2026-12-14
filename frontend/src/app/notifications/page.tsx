@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDateTime, formatNumber } from "@/lib/i18nHelpers";
 
 interface NotificationItem {
   id: number;
@@ -23,7 +24,7 @@ interface NotificationItem {
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -31,19 +32,10 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
-  useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    if (!token) {
-      router.push("/auth/login");
-      return;
-    }
-    loadNotifications();
-  }, [page, filter, router]);
-
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const data = (await api.getNotifications(page)) as {
+      const data = (await api.getNotifications(page, language)) as {
         notifications: NotificationItem[];
         total: number;
         unread_count: number;
@@ -58,7 +50,16 @@ export default function NotificationsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, filter, language]);
+
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+    loadNotifications();
+  }, [loadNotifications, router]);
 
   const markRead = async (id: number) => {
     try {
@@ -125,17 +126,17 @@ export default function NotificationsPage() {
   const getTypeBadge = (type: string) => {
     switch (type) {
       case "rule_change":
-        return { label: "Rule Change", cls: "badge-warning" };
+        return { label: t("notifications.types.rule_change", "Rule Change"), cls: "badge-warning" };
       case "deadline":
-        return { label: "Deadline", cls: "badge-error" };
+        return { label: t("notifications.types.deadline", "Deadline"), cls: "badge-error" };
       case "recommendation":
-        return { label: "Recommendation", cls: "badge-primary" };
+        return { label: t("notifications.types.recommendation", "Recommendation"), cls: "badge-primary" };
       case "new_scheme":
-        return { label: "New Scheme", cls: "badge-success" };
+        return { label: t("notifications.types.new_scheme", "New Scheme"), cls: "badge-success" };
       case "eligibility_update":
-        return { label: "Eligibility", cls: "badge-primary" };
+        return { label: t("notifications.types.eligibility_update", "Eligibility"), cls: "badge-primary" };
       default:
-        return { label: type.replace("_", " "), cls: "badge-primary" };
+        return { label: t(`notifications.types.${type}`, type.replace("_", " ")), cls: "badge-primary" };
     }
   };
 
@@ -157,7 +158,10 @@ export default function NotificationsPage() {
           <div>
             <h1>🔔 {t("notifications.title", "Notifications")}</h1>
             <p style={{ color: "var(--text-secondary)" }}>
-              {t("notifications.unreadTotal", `${unreadCount} unread · ${total} total`, { unread: unreadCount, total })}
+              {t("notifications.unreadTotal", `${unreadCount} unread · ${total} total`, {
+                unread: formatNumber(unreadCount, language),
+                total: formatNumber(total, language),
+              })}
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.150rem", flexWrap: "wrap" }}>
@@ -258,10 +262,10 @@ export default function NotificationsPage() {
                           flexWrap: "wrap",
                         }}
                       >
-                        <span style={{ fontSize: "0.150rem", color: "var(--text-muted)" }}>
-                          {new Date(n.created_at).toLocaleString()}
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                          {formatDateTime(n.created_at, language)}
                         </span>
-                        <span className={`badge ${typeBadge.cls}`} style={{ fontSize: "0.68150rem" }}>
+                        <span className={`badge ${typeBadge.cls}`} style={{ fontSize: "0.75rem" }}>
                           {typeBadge.label}
                         </span>
                         <span
@@ -272,9 +276,9 @@ export default function NotificationsPage() {
                                 ? "badge-warning"
                                 : "badge-primary"
                           }`}
-                          style={{ fontSize: "0.68150rem" }}
+                          style={{ fontSize: "0.75rem" }}
                         >
-                          {n.priority}
+                          {t(`notifications.priorities.${n.priority}`, n.priority)}
                         </span>
                         {n.scheme_name && (
                           <Link
@@ -299,8 +303,10 @@ export default function NotificationsPage() {
                           <strong>{t("notifications.changeDetails", "Change Details:")}</strong>
                           {(n.change_details as { changed_fields?: string[] }).changed_fields && (
                             <div style={{ marginTop: "0.25rem", color: "var(--text-secondary)" }}>
-                              Changed fields:{" "}
-                              {((n.change_details as { changed_fields?: string[] }).changed_fields || []).join(", ")}
+                              {t("notifications.changedFields", "Changed fields:")}{" "}
+                              {((n.change_details as { changed_fields?: string[] }).changed_fields || [])
+                                .map((f) => t(`notifications.fieldNames.${f}`, f))
+                                .join(", ")}
                             </div>
                           )}
                         </div>

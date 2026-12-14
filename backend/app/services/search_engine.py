@@ -9,6 +9,20 @@ from sqlalchemy import select, func, or_, and_
 from loguru import logger
 
 from app.models.scheme import Scheme, SchemeTag, scheme_tag_association
+from app.services.i18n import normalize_lang, translate_scheme_category, t_msg
+
+MULTILINGUAL_SEARCH_MAP = {
+    "రైతు": "farmer", "రైతులకు": "farmer", "వ్యవసాయం": "agriculture",
+    "విద్యార్థి": "student", "విద్యార్థులకు": "student", "స్కాలర్‌షిప్": "scholarship", "విద్య": "education",
+    "మహిళ": "women", "మహిళలకు": "women",
+    "ఆరోగ్య": "health", "ఆరోగ్యం": "health",
+    "గృహ": "housing", "ఇల్లు": "housing",
+    "పెన్షన్": "pension", "వ్యాపార": "business",
+    "किसान": "farmer", "कृषि": "agriculture",
+    "छात्र": "student", "छात्रवृत्ति": "scholarship", "शिक्षा": "education",
+    "महिला": "women", "स्वास्थ्य": "health",
+    "आवास": "housing", "पेंशन": "pension", "व्यापार": "business",
+}
 
 
 class SearchEngine:
@@ -26,18 +40,21 @@ class SearchEngine:
         tags: Optional[list[str]] = None,
         page: int = 1,
         page_size: int = 10,
+        lang: str = "en",
     ) -> dict:
         """
         Search schemes with filters and pagination.
 
         Uses: keyword matching on scheme_name, details, eligibility, benefits, tags.
         """
+        lang = normalize_lang(lang)
         search_query = select(Scheme).where(Scheme.is_active == True)
         count_query = select(func.count(Scheme.id)).where(Scheme.is_active == True)
 
         # ===== Keyword search =====
         if query:
-            search_terms = query.strip().split()
+            raw_terms = query.strip().split()
+            search_terms = [MULTILINGUAL_SEARCH_MAP.get(t, t) for t in raw_terms]
             conditions = []
             for term in search_terms:
                 term_pattern = f"%{term}%"
@@ -98,7 +115,7 @@ class SearchEngine:
         schemes = result.scalars().all()
 
         # ===== Generate suggestions =====
-        suggestions = await self._generate_suggestions(query) if query else []
+        suggestions = await self._generate_suggestions(query, lang=lang) if query else []
 
         return {
             "results": schemes,
@@ -144,8 +161,9 @@ class SearchEngine:
         )
         return list(result.scalars().all())
 
-    async def _generate_suggestions(self, query: str) -> list[str]:
+    async def _generate_suggestions(self, query: str, lang: str = "en") -> list[str]:
         """Generate search suggestions based on query."""
+        lang = normalize_lang(lang)
         suggestions = []
 
         # Suggest related categories
@@ -164,12 +182,13 @@ class SearchEngine:
         query_lower = query.lower()
         for keyword, category in category_map.items():
             if keyword in query_lower:
-                suggestions.append(f"Browse all {category} schemes")
+                disp_cat = translate_scheme_category(category, lang)
+                suggestions.append(t_msg("search_browse_cat", lang, category=disp_cat))
 
         # Suggest level filter
         if "central" not in query_lower and "state" not in query_lower:
-            suggestions.append("Filter by Central Government schemes")
-            suggestions.append("Filter by State Government schemes")
+            suggestions.append(t_msg("search_filter_central", lang))
+            suggestions.append(t_msg("search_filter_state", lang))
 
         return suggestions[:5]
 

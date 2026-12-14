@@ -20,6 +20,12 @@ from app.services.eligibility_rules import (
     normalize_state,
     normalize_category,
 )
+from app.services.i18n import (
+    normalize_lang,
+    get_scheme_field,
+    translate_document,
+    t_msg,
+)
 
 
 class EligibilityChecker:
@@ -37,11 +43,13 @@ class EligibilityChecker:
         category: Optional[str] = None,
         state_filter: Optional[str] = None,
         eligibility_filter: Optional[str] = None,  # "eligible" | "ineligible" | None
+        lang: str = "en",
     ) -> dict:
         """
         Evaluate the user against ALL active schemes.
         Returns paginated results classified as ELIGIBLE or NOT ELIGIBLE (binary).
         """
+        lang = normalize_lang(lang)
         # Build base query
         query = select(Scheme).where(Scheme.is_active == True)
         count_query = select(func.count(Scheme.id)).where(Scheme.is_active == True)
@@ -87,7 +95,7 @@ class EligibilityChecker:
             ineligible_schemes = []
 
             for scheme in all_schemes:
-                result = self._evaluate_scheme(user, scheme, user_docs)
+                result = self._evaluate_scheme(user, scheme, user_docs, lang=lang)
                 if result["is_eligible"]:
                     eligible_schemes.append(result)
                 else:
@@ -126,7 +134,7 @@ class EligibilityChecker:
         ineligible_count = 0
 
         for scheme in schemes:
-            eval_result = self._evaluate_scheme(user, scheme, user_docs)
+            eval_result = self._evaluate_scheme(user, scheme, user_docs, lang=lang)
             evaluated.append(eval_result)
             if eval_result["is_eligible"]:
                 eligible_count += 1
@@ -156,10 +164,15 @@ class EligibilityChecker:
             "ineligible_count": total_ineligible,
         }
 
-    def _evaluate_scheme(self, user: User, scheme: Scheme, user_docs: list[str]) -> dict:
+    def _evaluate_scheme(self, user: User, scheme: Scheme, user_docs: list[str], lang: str = "en") -> dict:
         """Evaluate a single scheme for a user. Returns binary eligible/not_eligible respecting hard constraints."""
-        missing_docs = self._check_documents(scheme, user_docs)
-        passes_hard, hard_failed = check_hard_eligibility(user, scheme)
+        lang = normalize_lang(lang)
+        missing_docs = self._check_documents(scheme, user_docs, lang=lang)
+        passes_hard, hard_failed = check_hard_eligibility(user, scheme, lang=lang)
+
+        scheme_name_loc = get_scheme_field(scheme.slug, "scheme_name", scheme.scheme_name, lang) or scheme.scheme_name
+        docs_loc = get_scheme_field(scheme.slug, "documents_required", scheme.documents_required, lang) or ""
+        benefits_loc = get_scheme_field(scheme.slug, "benefits", scheme.benefits, lang) or ""
 
         if not passes_hard:
             is_eligible = False
@@ -170,19 +183,24 @@ class EligibilityChecker:
             matched_criteria = []
             failed_criteria = hard_failed
             reasons = [f["reason"] if isinstance(f, dict) else str(f) for f in hard_failed]
-            explanation = f"You are not eligible for this scheme: {reasons[0]}"
+            explanation = t_msg("not_eligible_scheme", lang, reason=reasons[0])
         else:
             is_eligible, eligibility_percentage, score, matched_criteria = calculate_eligibility_percentage(
-                user, scheme, True, []
+                user, scheme, True, [], lang=lang
             )
             status = "eligible"
             confidence = 0.85
             failed_criteria = []
-            explanation = f"You are eligible for {scheme.scheme_name}. Criteria met: {', '.join(matched_criteria[:2])}"
+            explanation = t_msg(
+                "eligible_named",
+                lang,
+                name=scheme_name_loc,
+                criteria=", ".join(matched_criteria[:2]),
+            )
 
         return {
             "scheme_id": scheme.id,
-            "scheme_name": scheme.scheme_name,
+            "scheme_name": scheme_name_loc,
             "slug": scheme.slug,
             "level": scheme.level,
             "scheme_category": scheme.scheme_category,
@@ -196,17 +214,18 @@ class EligibilityChecker:
             "failed_criteria": failed_criteria,
             "missing_info": [],
             "missing_documents": missing_docs,
-            "documents_required": (scheme.documents_required or "")[:500],
-            "benefits": (scheme.benefits or "")[:500],
+            "documents_required": docs_loc[:500],
+            "benefits": benefits_loc[:500],
             "explanation": explanation,
             "application_link": scheme.application_link or scheme.official_website,
         }
 
-    async def check_eligibility(self, user: User, scheme_id: int) -> dict:
+    async def check_eligibility(self, user: User, scheme_id: int, lang: str = "en") -> dict:
         """
         Check if a user is eligible for a specific scheme.
         Guarantees hard eligibility gates and score invariant.
         """
+        lang = normalize_lang(lang)
         result = await self.db.execute(select(Scheme).where(Scheme.id == scheme_id))
         scheme = result.scalar_one_or_none()
         if not scheme:
@@ -217,8 +236,9 @@ class EligibilityChecker:
         )
         user_docs = [d.document_type.lower() for d in doc_result.scalars().all()]
 
-        passes_hard, hard_failed = check_hard_eligibility(user, scheme)
-        missing_docs = self._check_documents(scheme, user_docs)
+        passes_hard, hard_failed = check_hard_eligibility(user, scheme, lang=lang)
+        missing_docs = self._check_documents(scheme, user_docs, lang=lang)
+        scheme_name_loc = get_scheme_field(scheme.slug, "scheme_name", scheme.scheme_name, lang) or scheme.scheme_name
 
         if not passes_hard:
             is_eligible = False
@@ -229,22 +249,22 @@ class EligibilityChecker:
             matched = []
             failed = hard_failed
             suggestions = [f["reason"] if isinstance(f, dict) else str(f) for f in hard_failed]
-            explanation = f"You are not eligible for {scheme.scheme_name}. {suggestions[0]}"
+            explanation = t_msg("not_eligible_named", lang, name=scheme_name_loc, reason=suggestions[0])
         else:
             is_eligible, eligibility_percentage, score, matched = calculate_eligibility_percentage(
-                user, scheme, True, []
+                user, scheme, True, [], lang=lang
             )
             confidence = 0.85
             failed = []
             status = "partially_eligible" if missing_docs else "eligible"
-            suggestions = ["Upload required documents to complete your application"] if missing_docs else []
-            explanation = self._build_explanation(status, matched, [], missing_docs)
+            suggestions = [t_msg("upload_docs_suggestion", lang)] if missing_docs else []
+            explanation = self._build_explanation(status, matched, [], missing_docs, lang=lang)
 
         logger.info(f"Eligibility check: user={user.id}, scheme={scheme_id}, eligible={is_eligible}, status={status}, pct={eligibility_percentage}")
 
         return {
             "scheme_id": scheme.id,
-            "scheme_name": scheme.scheme_name,
+            "scheme_name": scheme_name_loc,
             "status": status,
             "eligible": is_eligible,
             "is_eligible": is_eligible,
@@ -258,8 +278,9 @@ class EligibilityChecker:
             "explanation": explanation,
         }
 
-    async def check_scheme_for_chatbot(self, user: User, scheme_name: str) -> dict:
+    async def check_scheme_for_chatbot(self, user: User, scheme_name: str, lang: str = "en") -> dict:
         """Check eligibility for a scheme by name (for chatbot use)."""
+        lang = normalize_lang(lang)
         pattern = f"%{scheme_name}%"
         result = await self.db.execute(
             select(Scheme).where(
@@ -269,19 +290,20 @@ class EligibilityChecker:
         )
         scheme = result.scalar_one_or_none()
         if not scheme:
-            return {"found": False, "message": f"Scheme '{scheme_name}' not found in database."}
+            return {"found": False, "message": t_msg("scheme_not_found_db", lang, name=scheme_name)}
 
         doc_result = await self.db.execute(
             select(UserDocument).where(UserDocument.user_id == user.id)
         )
         user_docs = [d.document_type.lower() for d in doc_result.scalars().all()]
 
-        eval_result = self._evaluate_scheme(user, scheme, user_docs)
+        eval_result = self._evaluate_scheme(user, scheme, user_docs, lang=lang)
         eval_result["found"] = True
         return eval_result
 
-    async def get_eligible_schemes_for_chatbot(self, user: User, limit: int = 10) -> list[dict]:
+    async def get_eligible_schemes_for_chatbot(self, user: User, limit: int = 10, lang: str = "en") -> list[dict]:
         """Get eligible schemes for a user (for chatbot use)."""
+        lang = normalize_lang(lang)
         doc_result = await self.db.execute(
             select(UserDocument).where(UserDocument.user_id == user.id)
         )
@@ -294,7 +316,7 @@ class EligibilityChecker:
 
         eligible = []
         for scheme in schemes:
-            eval_result = self._evaluate_scheme(user, scheme, user_docs)
+            eval_result = self._evaluate_scheme(user, scheme, user_docs, lang=lang)
             if eval_result["is_eligible"]:
                 eligible.append(eval_result)
             if len(eligible) >= limit:
@@ -502,7 +524,7 @@ class EligibilityChecker:
         # Default: unknown condition
         return {"status": "unknown", "description": raw}
 
-    def _check_documents(self, scheme: Scheme, user_docs: list[str]) -> list[str]:
+    def _check_documents(self, scheme: Scheme, user_docs: list[str], lang: str = "en") -> list[str]:
         """Check which required documents the user is missing."""
         missing = []
         docs_text = (scheme.documents_required or "").lower()
@@ -527,9 +549,7 @@ class EligibilityChecker:
         for doc_type, keywords in doc_checks.items():
             if any(kw in docs_text for kw in keywords):
                 if doc_type not in user_docs:
-                    # Format for display
-                    display_name = doc_type.replace("_", " ").title()
-                    missing.append(display_name)
+                    missing.append(translate_document(doc_type, lang))
 
         return missing
 
@@ -539,30 +559,31 @@ class EligibilityChecker:
         matched: list[str],
         failed: list[str],
         missing_docs: list[str],
+        lang: str = "en",
     ) -> str:
         """Build a human-readable explanation of the eligibility check."""
         parts = []
 
         if status == "eligible":
-            parts.append("✅ You appear to be eligible for this scheme.")
+            parts.append(t_msg("explain_eligible", lang))
         elif status == "partially_eligible":
-            parts.append("⚠️ You may be partially eligible for this scheme.")
+            parts.append(t_msg("explain_partial", lang))
         else:
-            parts.append("❌ You do not appear to be eligible for this scheme.")
+            parts.append(t_msg("explain_not_eligible", lang))
 
         if matched:
-            parts.append(f"\n✓ {len(matched)} condition(s) matched:")
+            parts.append(t_msg("explain_matched_hdr", lang, count=len(matched)))
             for m in matched[:5]:
                 parts.append(f"  • {m}")
 
         if failed:
-            parts.append(f"\n✗ {len(failed)} condition(s) not met:")
+            parts.append(t_msg("explain_failed_hdr", lang, count=len(failed)))
             for f in failed[:5]:
                 reason = f.get("reason", str(f)) if isinstance(f, dict) else str(f)
                 parts.append(f"  • {reason}")
 
         if missing_docs:
-            parts.append(f"\n📄 {len(missing_docs)} document(s) needed:")
+            parts.append(t_msg("explain_docs_hdr", lang, count=len(missing_docs)))
             for d in missing_docs:
                 parts.append(f"  • {d}")
 

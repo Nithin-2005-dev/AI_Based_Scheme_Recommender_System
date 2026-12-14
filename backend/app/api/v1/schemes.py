@@ -2,7 +2,7 @@
 Scheme API endpoints: list, detail, CRUD, search, categories.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from typing import Optional
@@ -19,6 +19,7 @@ from app.schemas.scheme import (
 )
 from app.schemas.auth import MessageResponse
 from app.services.search_engine import SearchEngine
+from app.services.i18n import normalize_lang, get_scheme_field
 
 router = APIRouter(prefix="/schemes", tags=["Schemes"])
 
@@ -30,9 +31,12 @@ async def list_schemes(
     category: Optional[str] = None,
     level: Optional[str] = None,
     search: Optional[str] = None,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db),
 ):
     """List schemes with pagination and filters."""
+    effective_lang = normalize_lang(lang or accept_language)
     query = select(Scheme).where(Scheme.is_active == True)
     count_query = select(func.count(Scheme.id)).where(Scheme.is_active == True)
 
@@ -59,7 +63,7 @@ async def list_schemes(
     total_pages = (total + page_size - 1) // page_size
 
     return SchemeListResponse(
-        schemes=[_scheme_to_response(s) for s in schemes],
+        schemes=[_scheme_to_response(s, lang=effective_lang) for s in schemes],
         total=total,
         page=page,
         page_size=page_size,
@@ -77,21 +81,27 @@ async def get_categories(db: AsyncSession = Depends(get_db)):
 @router.get("/popular")
 async def get_popular_schemes(
     limit: int = Query(10, ge=1, le=50),
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db),
 ):
     """Get most popular schemes."""
+    effective_lang = normalize_lang(lang or accept_language)
     engine = SearchEngine(db)
     schemes = await engine.get_popular_schemes(limit)
-    return [_scheme_to_response(s) for s in schemes]
+    return [_scheme_to_response(s, lang=effective_lang) for s in schemes]
 
 
 @router.get("/{slug}", response_model=SchemeResponse)
 async def get_scheme(
     slug: str,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_user),
 ):
     """Get scheme by slug."""
+    effective_lang = normalize_lang(lang or accept_language)
     result = await db.execute(select(Scheme).where(Scheme.slug == slug))
     scheme = result.scalar_one_or_none()
     if not scheme:
@@ -100,7 +110,7 @@ async def get_scheme(
     # Increment view count
     scheme.view_count += 1
 
-    return _scheme_to_response(scheme)
+    return _scheme_to_response(scheme, lang=effective_lang)
 
 
 @router.post("", response_model=SchemeResponse, status_code=status.HTTP_201_CREATED)
@@ -336,17 +346,18 @@ async def get_applications(
     return response
 
 
-def _scheme_to_response(scheme: Scheme) -> SchemeResponse:
-    """Convert Scheme model to response schema."""
+def _scheme_to_response(scheme: Scheme, lang: str = "en") -> SchemeResponse:
+    """Convert Scheme model to response schema with localized text fields."""
+    lang = normalize_lang(lang)
     return SchemeResponse(
         id=scheme.id,
-        scheme_name=scheme.scheme_name,
+        scheme_name=get_scheme_field(scheme.slug, "scheme_name", scheme.scheme_name, lang) or scheme.scheme_name,
         slug=scheme.slug,
-        details=scheme.details,
-        benefits=scheme.benefits,
-        eligibility=scheme.eligibility,
-        application_process=scheme.application_process,
-        documents_required=scheme.documents_required,
+        details=get_scheme_field(scheme.slug, "details", scheme.details, lang),
+        benefits=get_scheme_field(scheme.slug, "benefits", scheme.benefits, lang),
+        eligibility=get_scheme_field(scheme.slug, "eligibility", scheme.eligibility, lang),
+        application_process=get_scheme_field(scheme.slug, "application_process", scheme.application_process, lang),
+        documents_required=get_scheme_field(scheme.slug, "documents_required", scheme.documents_required, lang),
         level=scheme.level,
         scheme_category=scheme.scheme_category,
         tags=[],

@@ -142,7 +142,7 @@ class TranslationService:
             }
 
         # Check cache
-        cache_key = f"{source_language}:{target_language}:{text[:100]}"
+        cache_key = f"{source_language}:{target_language}:{text[:200]}"
         if cache_key in self._cache:
             return {
                 "translated_text": self._cache[cache_key],
@@ -165,14 +165,49 @@ class TranslationService:
             except Exception as e:
                 logger.error(f"Google Translate error: {e}")
 
-        # Fallback: return original with note
+        # Fallback: free Google Translate GTX endpoint with caching
+        try:
+            translated = await self._gtx_translate(text, target_language, source_language)
+            if translated:
+                self._cache[cache_key] = translated
+                return {
+                    "translated_text": translated,
+                    "source_language": source_language,
+                    "target_language": target_language,
+                    "confidence": 0.9,
+                }
+        except Exception as e:
+            logger.warning(f"GTX Translate fallback error: {e}")
+
+        # Final fallback: return original with note
         return {
             "translated_text": text,
             "source_language": source_language,
             "target_language": target_language,
             "confidence": 0.0,
-            "note": "Translation API not configured. Displaying original text.",
+            "note": "Translation API unavailable. Displaying original text.",
         }
+
+    async def _gtx_translate(self, text: str, target: str, source: str) -> str:
+        """Translate text via Google Translate GTX endpoint."""
+        import httpx
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params={
+                    "client": "gtx",
+                    "sl": source,
+                    "tl": target,
+                    "dt": "t",
+                    "q": text[:4500],
+                },
+                timeout=8.0,
+            )
+            response.raise_for_status()
+            data = response.json()
+            if data and isinstance(data, list) and data[0]:
+                return "".join(seg[0] for seg in data[0] if seg and seg[0])
+            return text
 
     async def _google_translate(
         self, text: str, target: str, source: str

@@ -2,7 +2,7 @@
 Recommendation, Eligibility, Search, Notification, Chatbot, Admin, Analytics, Translate API routes.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from typing import Optional
@@ -19,6 +19,7 @@ from app.services.notification_engine import NotificationEngine
 from app.services.rag_chatbot import RAGChatbot, SUPPORTED_CHAT_LANGUAGES
 from app.services.analytics_service import AnalyticsService
 from app.services.translation_service import translation_service
+from app.services.i18n import normalize_lang, get_scheme_field
 from app.schemas.scheme import (
     EligibilityCheckRequest, SearchRequest,
     SendNotificationRequest, ChatRequest, ChatResponse,
@@ -34,24 +35,31 @@ recommendations_router = APIRouter(prefix="/recommendations", tags=["Recommendat
 async def get_recommendations(
     top_k: int = Query(5, ge=1, le=20),
     category: Optional[str] = None,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Get personalized scheme recommendations with XAI explanations."""
+    effective_lang = normalize_lang(lang or accept_language)
     engine = RecommendationEngine(db)
-    results = await engine.get_recommendations(current_user, top_k, category)
+    results = await engine.get_recommendations(current_user, top_k, category, lang=effective_lang)
 
     recommendations = []
     for r in results:
         scheme = r["scheme"]
+        s_name = get_scheme_field(scheme.slug, "scheme_name", scheme.scheme_name, effective_lang) or scheme.scheme_name
+        s_det = get_scheme_field(scheme.slug, "details", scheme.details, effective_lang) or ""
+        s_ben = get_scheme_field(scheme.slug, "benefits", scheme.benefits, effective_lang) or ""
+        s_elig = get_scheme_field(scheme.slug, "eligibility", scheme.eligibility, effective_lang) or ""
         recommendations.append({
             "scheme": {
                 "id": scheme.id,
-                "scheme_name": scheme.scheme_name,
+                "scheme_name": s_name,
                 "slug": scheme.slug,
-                "details": (scheme.details or "")[:500],
-                "benefits": (scheme.benefits or "")[:500],
-                "eligibility": (scheme.eligibility or "")[:500],
+                "details": s_det[:500],
+                "benefits": s_ben[:500],
+                "eligibility": s_elig[:500],
                 "level": scheme.level,
                 "scheme_category": scheme.scheme_category,
                 "application_link": scheme.application_link or scheme.official_website,
@@ -94,10 +102,13 @@ async def get_full_eligibility(
     search: Optional[str] = None,
     category: Optional[str] = None,
     state: Optional[str] = None,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Evaluate ALL schemes for the authenticated user. Returns eligible + ineligible counts and lists."""
+    effective_lang = normalize_lang(lang or accept_language)
     checker = EligibilityChecker(db)
     result = await checker.check_all_schemes(
         user=current_user,
@@ -106,6 +117,7 @@ async def get_full_eligibility(
         search=search,
         category=category,
         state_filter=state,
+        lang=effective_lang,
     )
     return result
 
@@ -117,10 +129,13 @@ async def get_eligible_schemes(
     search: Optional[str] = None,
     category: Optional[str] = None,
     state: Optional[str] = None,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Get only ELIGIBLE schemes for the authenticated user."""
+    effective_lang = normalize_lang(lang or accept_language)
     checker = EligibilityChecker(db)
     result = await checker.check_all_schemes(
         user=current_user,
@@ -130,6 +145,7 @@ async def get_eligible_schemes(
         category=category,
         state_filter=state,
         eligibility_filter="eligible",
+        lang=effective_lang,
     )
     return result
 
@@ -141,10 +157,13 @@ async def get_ineligible_schemes(
     search: Optional[str] = None,
     category: Optional[str] = None,
     state: Optional[str] = None,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Get only NOT ELIGIBLE schemes for the authenticated user."""
+    effective_lang = normalize_lang(lang or accept_language)
     checker = EligibilityChecker(db)
     result = await checker.check_all_schemes(
         user=current_user,
@@ -154,6 +173,7 @@ async def get_ineligible_schemes(
         category=category,
         state_filter=state,
         eligibility_filter="ineligible",
+        lang=effective_lang,
     )
     return result
 
@@ -161,13 +181,16 @@ async def get_ineligible_schemes(
 @eligibility_router.post("/check")
 async def check_eligibility(
     request: EligibilityCheckRequest,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Check eligibility for a specific scheme."""
     try:
+        effective_lang = normalize_lang(lang or accept_language)
         checker = EligibilityChecker(db)
-        result = await checker.check_eligibility(current_user, request.scheme_id)
+        result = await checker.check_eligibility(current_user, request.scheme_id, lang=effective_lang)
         return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -176,13 +199,16 @@ async def check_eligibility(
 @eligibility_router.get("/check/{scheme_id}")
 async def check_eligibility_by_id(
     scheme_id: int,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Check eligibility by scheme ID (GET)."""
     try:
+        effective_lang = normalize_lang(lang or accept_language)
         checker = EligibilityChecker(db)
-        result = await checker.check_eligibility(current_user, scheme_id)
+        result = await checker.check_eligibility(current_user, scheme_id, lang=effective_lang)
         return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -200,9 +226,12 @@ async def search_schemes(
     state: Optional[str] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db),
 ):
     """Search schemes with filters."""
+    effective_lang = normalize_lang(lang or accept_language)
     engine = SearchEngine(db)
     results = await engine.search(
         query=q,
@@ -211,16 +240,17 @@ async def search_schemes(
         state=state,
         page=page,
         page_size=page_size,
+        lang=effective_lang,
     )
 
     return {
         "results": [
             {
                 "id": s.id,
-                "scheme_name": s.scheme_name,
+                "scheme_name": get_scheme_field(s.slug, "scheme_name", s.scheme_name, effective_lang) or s.scheme_name,
                 "slug": s.slug,
-                "details": (s.details or "")[:300],
-                "benefits": (s.benefits or "")[:300],
+                "details": (get_scheme_field(s.slug, "details", s.details, effective_lang) or "")[:300],
+                "benefits": (get_scheme_field(s.slug, "benefits", s.benefits, effective_lang) or "")[:300],
                 "level": s.level,
                 "scheme_category": s.scheme_category,
                 "view_count": s.view_count,
@@ -254,32 +284,47 @@ async def get_notifications(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=50),
     unread_only: bool = False,
+    lang: Optional[str] = Query(None),
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Get user's notifications."""
+    effective_lang = normalize_lang(lang or accept_language)
     engine = NotificationEngine(db)
     result = await engine.get_user_notifications(
         current_user.id, page, page_size, unread_only
     )
 
+    notifications_out = []
+    for n in result["notifications"]:
+        title = n.title
+        message = n.message
+        scheme_name = n.scheme_name
+        if effective_lang != "en":
+            title_res = await translation_service.translate_text(title, effective_lang, "en")
+            msg_res = await translation_service.translate_text(message, effective_lang, "en")
+            title = title_res.get("translated_text", title)
+            message = msg_res.get("translated_text", message)
+            if scheme_name:
+                sn_res = await translation_service.translate_text(scheme_name, effective_lang, "en")
+                scheme_name = sn_res.get("translated_text", scheme_name)
+        notifications_out.append({
+            "id": n.id,
+            "title": title,
+            "message": message,
+            "notification_type": n.notification_type,
+            "channel": n.channel,
+            "priority": n.priority,
+            "scheme_name": scheme_name,
+            "scheme_id": n.scheme_id,
+            "is_read": n.is_read,
+            "change_details": n.change_details,
+            "created_at": n.created_at.isoformat() if n.created_at else None,
+        })
+
     return {
-        "notifications": [
-            {
-                "id": n.id,
-                "title": n.title,
-                "message": n.message,
-                "notification_type": n.notification_type,
-                "channel": n.channel,
-                "priority": n.priority,
-                "scheme_name": n.scheme_name,
-                "scheme_id": n.scheme_id,
-                "is_read": n.is_read,
-                "change_details": n.change_details,
-                "created_at": n.created_at.isoformat() if n.created_at else None,
-            }
-            for n in result["notifications"]
-        ],
+        "notifications": notifications_out,
         "total": result["total"],
         "unread_count": result["unread_count"],
     }

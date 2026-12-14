@@ -25,6 +25,14 @@ from app.services.eligibility_rules import (
     check_hard_eligibility,
     calculate_eligibility_percentage,
 )
+from app.services.i18n import (
+    normalize_lang,
+    translate_state,
+    translate_social_category,
+    translate_status_label,
+    t_msg,
+    format_indian_number,
+)
 
 
 # ===== Weights for scoring dimensions =====
@@ -53,6 +61,7 @@ class RecommendationEngine:
         user: User,
         top_k: int = 5,
         category_filter: Optional[str] = None,
+        lang: str = "en",
     ) -> list[dict]:
         """
         Generate personalized recommendations for a user.
@@ -64,6 +73,7 @@ class RecommendationEngine:
         4. Text similarity matching
         5. Rank and return top K with explanations
         """
+        lang = normalize_lang(lang)
         # Step 1: Fetch schemes
         query = select(Scheme).where(Scheme.is_active == True)
         if category_filter:
@@ -81,7 +91,7 @@ class RecommendationEngine:
             if not passes_hard:
                 continue  # INVARIANT: obviously ineligible schemes must NOT be recommended!
 
-            score_result = self._score_scheme(user, scheme)
+            score_result = self._score_scheme(user, scheme, lang=lang)
             if score_result["total_score"] > 0.05:
                 scored_schemes.append(score_result)
 
@@ -112,39 +122,40 @@ class RecommendationEngine:
         )
         return results
 
-    def _score_scheme(self, user: User, scheme: Scheme) -> dict:
+    def _score_scheme(self, user: User, scheme: Scheme, lang: str = "en") -> dict:
         """Score a single scheme for a user across all dimensions."""
+        lang = normalize_lang(lang)
         scores = {}
         matched = []
         failed = []
         reasons = []
 
         # ===== Income Scoring =====
-        income_score = self._score_income(user, scheme, matched, failed, reasons)
+        income_score = self._score_income(user, scheme, matched, failed, reasons, lang=lang)
         scores["income"] = income_score
 
         # ===== Category Scoring =====
-        category_score = self._score_category(user, scheme, matched, failed, reasons)
+        category_score = self._score_category(user, scheme, matched, failed, reasons, lang=lang)
         scores["category"] = category_score
 
         # ===== Occupation Scoring =====
-        occupation_score = self._score_occupation(user, scheme, matched, failed, reasons)
+        occupation_score = self._score_occupation(user, scheme, matched, failed, reasons, lang=lang)
         scores["occupation"] = occupation_score
 
         # ===== Education Scoring =====
-        education_score = self._score_education(user, scheme, matched, failed, reasons)
+        education_score = self._score_education(user, scheme, matched, failed, reasons, lang=lang)
         scores["education"] = education_score
 
         # ===== Location Scoring =====
-        location_score = self._score_location(user, scheme, matched, failed, reasons)
+        location_score = self._score_location(user, scheme, matched, failed, reasons, lang=lang)
         scores["location"] = location_score
 
         # ===== Gender Scoring =====
-        gender_score = self._score_gender(user, scheme, matched, failed, reasons)
+        gender_score = self._score_gender(user, scheme, matched, failed, reasons, lang=lang)
         scores["gender"] = gender_score
 
         # ===== Special Status Scoring =====
-        special_score = self._score_special_status(user, scheme, matched, failed, reasons)
+        special_score = self._score_special_status(user, scheme, matched, failed, reasons, lang=lang)
         scores["special_status"] = special_score
 
         # ===== Calculate total weighted score =====
@@ -176,7 +187,7 @@ class RecommendationEngine:
             "dimension_scores": scores,
         }
 
-    def _score_income(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_income(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score income compatibility."""
         if user.annual_family_income is None and user.income is None:
             return 0.5  # Neutral if no income info
@@ -196,12 +207,14 @@ class RecommendationEngine:
             if match:
                 try:
                     limit = float(match.group(1).replace(",", ""))
+                    fmt_user = format_indian_number(user_income)
+                    fmt_limit = format_indian_number(limit)
                     if user_income <= limit:
-                        matched.append(f"Income ₹{user_income:,.0f} is within limit ₹{limit:,.0f}")
-                        reasons.append(f"Your income qualifies (under ₹{limit:,.0f} limit)")
+                        matched.append(t_msg("rec_income_within", lang, user_income=fmt_user, limit=fmt_limit))
+                        reasons.append(t_msg("rec_income_qualifies", lang, limit=fmt_limit))
                         return 1.0
                     else:
-                        failed.append(f"Income ₹{user_income:,.0f} exceeds limit ₹{limit:,.0f}")
+                        failed.append(t_msg("rec_income_exceeds", lang, user_income=fmt_user, limit=fmt_limit))
                         return 0.1
                 except ValueError:
                     pass
@@ -211,16 +224,16 @@ class RecommendationEngine:
         for kw in income_keywords:
             if kw in eligibility:
                 if user_income and user_income < 250000:
-                    matched.append(f"Income qualifies for {kw.upper()} criteria")
-                    reasons.append(f"Your income level matches {kw.upper()} requirements")
+                    matched.append(t_msg("rec_bpl_matched", lang, kw=kw.upper()))
+                    reasons.append(t_msg("rec_bpl_reason", lang, kw=kw.upper()))
                     return 0.9
                 else:
-                    failed.append(f"May not qualify for {kw.upper()} criteria")
+                    failed.append(t_msg("rec_bpl_failed", lang, kw=kw.upper()))
                     return 0.2
 
         return 0.5  # Neutral
 
-    def _score_category(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_category(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score social category match (SC/ST/OBC/General)."""
         if not user.category:
             return 0.5
@@ -237,26 +250,28 @@ class RecommendationEngine:
             "general": ["general category", "unreserved"],
         }
 
+        disp_user_cat = translate_social_category(user.category, lang)
         for cat, keywords in category_mappings.items():
             for kw in keywords:
                 if kw in eligibility or kw in scheme_category:
                     if cat in category_lower or category_lower in cat:
-                        matched.append(f"Category '{user.category}' matches scheme requirement")
-                        reasons.append(f"This scheme is specifically for {user.category} category")
+                        matched.append(t_msg("rec_cat_matched", lang, category=disp_user_cat))
+                        reasons.append(t_msg("rec_cat_reason", lang, category=disp_user_cat))
                         return 1.0
                     else:
-                        failed.append(f"Scheme targets {cat.upper()} category, you are {user.category}")
+                        disp_target = translate_social_category(cat.upper(), lang)
+                        failed.append(t_msg("rec_cat_failed", lang, target=disp_target, user_cat=disp_user_cat))
                         return 0.1
 
         # Check minority scheme
         if user.minority_status and "minority" in (eligibility + scheme_category):
-            matched.append("Minority status matches scheme requirement")
-            reasons.append("This scheme supports minority communities")
+            matched.append(t_msg("rec_minority_matched", lang))
+            reasons.append(t_msg("rec_minority_reason", lang))
             return 1.0
 
         return 0.5
 
-    def _score_occupation(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_occupation(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score occupation relevance."""
         if not user.occupation:
             return 0.5
@@ -281,19 +296,19 @@ class RecommendationEngine:
             for kw in keywords:
                 if kw in combined:
                     if occ in occupation_lower or any(k in occupation_lower for k in keywords):
-                        matched.append(f"Occupation '{user.occupation}' matches scheme target")
-                        reasons.append(f"This scheme is relevant to your occupation as {user.occupation}")
+                        matched.append(t_msg("rec_occ_matched", lang, occupation=user.occupation))
+                        reasons.append(t_msg("rec_occ_reason", lang, occupation=user.occupation))
                         return 1.0
 
         # General keyword match
         if occupation_lower in combined:
-            matched.append(f"Occupation '{user.occupation}' mentioned in scheme")
-            reasons.append(f"Your occupation '{user.occupation}' is mentioned in scheme details")
+            matched.append(t_msg("rec_occ_mentioned", lang, occupation=user.occupation))
+            reasons.append(t_msg("rec_occ_mentioned_reason", lang, occupation=user.occupation))
             return 0.8
 
         return 0.4
 
-    def _score_education(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_education(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score education level compatibility."""
         if not user.education:
             return 0.5
@@ -304,8 +319,8 @@ class RecommendationEngine:
 
         if "education" in scheme_cat or "scholarship" in scheme_cat:
             if user.is_student:
-                matched.append("Student status matches education scheme")
-                reasons.append("This education scheme matches your student profile")
+                matched.append(t_msg("rec_edu_student_matched", lang))
+                reasons.append(t_msg("rec_edu_student_reason", lang))
                 return 1.0
 
         education_levels = {
@@ -320,20 +335,20 @@ class RecommendationEngine:
             for kw in keywords:
                 if kw in eligibility:
                     if level in education_lower or any(k in education_lower for k in keywords):
-                        matched.append(f"Education level '{user.education}' meets requirement")
-                        reasons.append(f"Your education ({user.education}) qualifies")
+                        matched.append(t_msg("rec_edu_matched", lang, education=user.education))
+                        reasons.append(t_msg("rec_edu_reason", lang, education=user.education))
                         return 0.9
 
         return 0.5
 
-    def _score_location(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_location(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score location match."""
         if not user.state:
             return 0.5
 
         if scheme.level == "Central":
-            matched.append("Central government scheme — available nationwide")
-            reasons.append("This is a central government scheme available in all states")
+            matched.append(t_msg("rec_central_matched", lang))
+            reasons.append(t_msg("rec_central_reason", lang))
             return 0.8
 
         # State-level scheme
@@ -341,6 +356,7 @@ class RecommendationEngine:
         details = (scheme.details or "").lower()
         combined = eligibility + " " + details
         user_state = user.state.lower()
+        disp_state = translate_state(normalize_state(user.state) or user.state, lang)
 
         # Map of state names and common variants
         state_variants = {
@@ -370,18 +386,18 @@ class RecommendationEngine:
         for state, variants in state_variants.items():
             if any(v in user_state for v in variants):
                 if any(v in combined for v in variants):
-                    matched.append(f"State '{user.state}' matches scheme location")
-                    reasons.append(f"This scheme is available in {user.state}")
+                    matched.append(t_msg("rec_state_matched", lang, state=disp_state))
+                    reasons.append(t_msg("rec_state_reason", lang, state=disp_state))
                     return 1.0
 
         # If state not mentioned, might not be for user's state
         if scheme.level == "State":
-            failed.append(f"State scheme may not cover {user.state}")
+            failed.append(t_msg("rec_state_failed", lang, state=disp_state))
             return 0.2
 
         return 0.5
 
-    def _score_gender(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_gender(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score gender compatibility."""
         if not user.gender:
             return 0.5
@@ -398,24 +414,24 @@ class RecommendationEngine:
 
         if is_women_scheme:
             if user.gender.lower() in ("female", "woman"):
-                matched.append("Gender matches women-specific scheme")
-                reasons.append("This scheme is specifically designed for women")
+                matched.append(t_msg("rec_women_matched", lang))
+                reasons.append(t_msg("rec_women_reason", lang))
                 return 1.0
             else:
-                failed.append("This scheme is for women only")
+                failed.append(t_msg("rec_women_failed", lang))
                 return 0.0
 
         if is_men_scheme:
             if user.gender.lower() in ("male", "man"):
-                matched.append("Gender matches male-specific scheme")
+                matched.append(t_msg("rec_men_matched", lang))
                 return 1.0
             else:
-                failed.append("This scheme is for men only")
+                failed.append(t_msg("rec_men_failed", lang))
                 return 0.0
 
         return 0.5
 
-    def _score_special_status(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list) -> float:
+    def _score_special_status(self, user: User, scheme: Scheme, matched: list, failed: list, reasons: list, lang: str = "en") -> float:
         """Score special status flags (farmer, widow, disabled, etc.)."""
         eligibility = (scheme.eligibility or "").lower()
         details = (scheme.details or "").lower()
@@ -435,14 +451,15 @@ class RecommendationEngine:
 
         for status_flag, keywords, label in status_checks:
             if any(kw in combined for kw in keywords):
+                disp_label = translate_status_label(label, lang)
                 if status_flag:
-                    matched.append(f"Your status as {label} matches scheme requirement")
-                    reasons.append(f"This scheme specifically supports {label}s")
+                    matched.append(t_msg("rec_status_matched", lang, label=disp_label))
+                    reasons.append(t_msg("rec_status_reason", lang, label=disp_label))
                     score = max(score, 1.0)
                 elif status_flag is False and any(kw in eligibility for kw in keywords):
                     # Only penalize if it's explicitly required in eligibility
                     if any(f"must be a {kw}" in eligibility or f"should be a {kw}" in eligibility for kw in keywords):
-                        failed.append(f"Scheme requires {label} status")
+                        failed.append(t_msg("rec_status_failed", lang, label=disp_label))
                         score = min(score, 0.1)
 
         return score

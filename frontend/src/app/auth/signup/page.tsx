@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -63,8 +64,12 @@ export default function SignupPage() {
         justifyContent: "center",
         background: "linear-gradient(135deg, #0f2440 0%, #1a365d 50%, #2b6cb0 100%)",
         padding: "1.5rem",
+        position: "relative",
       }}
     >
+      <div style={{ position: "absolute", top: "1.25rem", right: "1.5rem" }}>
+        <LanguageSwitcher />
+      </div>
       <div className="card animate-slide-up" style={{ maxWidth: "440px", width: "100%", padding: "2.5rem" }}>
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <Link href="/" style={{ textDecoration: "none" }}>
@@ -104,7 +109,7 @@ export default function SignupPage() {
               name="full_name"
               type="text"
               className="input"
-              placeholder="Your full name"
+              placeholder={t("auth.fullNamePlaceholder", "Your full name")}
               value={formData.full_name}
               onChange={handleChange}
               required
@@ -136,7 +141,7 @@ export default function SignupPage() {
               name="password"
               type="password"
               className="input"
-              placeholder="Min 8 characters, uppercase, number, special"
+              placeholder={t("auth.passwordPlaceholder", "Min 8 characters, uppercase, number, special")}
               value={formData.password}
               onChange={handleChange}
               required
@@ -153,7 +158,7 @@ export default function SignupPage() {
               name="confirmPassword"
               type="password"
               className="input"
-              placeholder="Re-enter password"
+              placeholder={t("auth.confirmPasswordPlaceholder", "Re-enter password")}
               value={formData.confirmPassword}
               onChange={handleChange}
               required
@@ -166,7 +171,7 @@ export default function SignupPage() {
             disabled={loading}
             style={{ width: "100%", marginBottom: "1.5rem" }}
           >
-            {loading ? t("common.loading", "Creating account...") : t("auth.createAccountBtn", "Create Account")}
+            {loading ? t("auth.creatingAccount", "Creating account...") : t("auth.createAccountBtn", "Create Account")}
           </button>
         </form>
 

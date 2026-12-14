@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDate, formatNumber, translateCategory } from "@/lib/i18nHelpers";
 
 interface Recommendation {
   scheme: {
@@ -39,7 +40,7 @@ interface Notification {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -49,27 +50,14 @@ export default function DashboardPage() {
   const [ineligibleCount, setIneligibleCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    if (!token) {
-      router.push("/auth/login");
-      return;
-    }
-
-    const stored = localStorage.getItem("user");
-    if (stored) setUser(JSON.parse(stored));
-
-    loadDashboard();
-  }, [router]);
-
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     try {
       const [profile, recs, notifs, saved, eligibility] = await Promise.allSettled([
         api.getProfile(),
-        api.getRecommendations(5),
-        api.getNotifications(1),
+        api.getRecommendations(5, language),
+        api.getNotifications(1, language),
         api.getSavedSchemes(),
-        api.getFullEligibility({ page: 1, page_size: 1 }),
+        api.getFullEligibility({ page: 1, page_size: 1, lang: language }),
       ]);
 
       if (profile.status === "fulfilled") setUser(profile.value as Record<string, unknown>);
@@ -96,7 +84,20 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [language]);
+
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      router.push("/auth/login");
+      return;
+    }
+
+    const stored = localStorage.getItem("user");
+    if (stored) setUser(JSON.parse(stored));
+
+    loadDashboard();
+  }, [router, loadDashboard]);
 
   if (loading) {
     return (
@@ -119,7 +120,7 @@ export default function DashboardPage() {
         {/* Welcome */}
         <div className="animate-fade-in" style={{ marginBottom: "2rem" }}>
           <h1 style={{ marginBottom: "0.5rem" }}>
-            {t("dashboard.welcome", "Welcome")}, {(user?.full_name as string) || "Citizen"} 👋
+            {t("dashboard.welcome", "Welcome")}, {(user?.full_name as string) || t("dashboard.citizen", "Citizen")} 👋
           </h1>
           <p style={{ color: "var(--text-secondary)" }}>
             {t("dashboard.subtitle", "Here's your personalized scheme discovery dashboard")}
@@ -157,28 +158,28 @@ export default function DashboardPage() {
         {/* Quick Stats */}
         <div className="grid-stats animate-fade-in" style={{ marginBottom: "2rem" }}>
           <div className="stat-card">
-            <div className="stat-value">{recommendations.length}</div>
+            <div className="stat-value">{formatNumber(recommendations.length, language)}</div>
             <div className="stat-label">{t("dashboard.statsRecommended", "Recommended Schemes")}</div>
           </div>
           <Link href="/eligibility" className="stat-card" style={{ textDecoration: "none", cursor: "pointer" }}>
-            <div className="stat-value" style={{ color: "var(--success)" }}>{eligibleCount}</div>
+            <div className="stat-value" style={{ color: "var(--success)" }}>{formatNumber(eligibleCount, language)}</div>
             <div className="stat-label">{t("dashboard.statsEligible", "Eligible Schemes")}</div>
           </Link>
           <Link href="/eligibility" className="stat-card" style={{ textDecoration: "none", cursor: "pointer" }}>
-            <div className="stat-value" style={{ color: "var(--error)" }}>{ineligibleCount}</div>
+            <div className="stat-value" style={{ color: "var(--error)" }}>{formatNumber(ineligibleCount, language)}</div>
             <div className="stat-label">{t("dashboard.statsIneligible", "Not Eligible")}</div>
           </Link>
           <div className="stat-card">
-            <div className="stat-value">{savedCount}</div>
+            <div className="stat-value">{formatNumber(savedCount, language)}</div>
             <div className="stat-label">{t("dashboard.statsSaved", "Saved Schemes")}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value">{unreadCount}</div>
+            <div className="stat-value">{formatNumber(unreadCount, language)}</div>
             <div className="stat-label">{t("dashboard.statsUnread", "Unread Notifications")}</div>
           </div>
           <div className="stat-card">
             <div className="stat-value" style={{ color: profileCompletion >= 70 ? "var(--success)" : "var(--warning)" }}>
-              {profileCompletion}%
+              {formatNumber(Math.round(profileCompletion), language)}%
             </div>
             <div className="stat-label">{t("dashboard.statsProfileComplete", "Profile Complete")}</div>
           </div>
@@ -242,7 +243,9 @@ export default function DashboardPage() {
                               {rec.scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                             </span>
                             {rec.scheme.scheme_category && (
-                              <span className="badge badge-warning">{rec.scheme.scheme_category.split(",")[0]}</span>
+                              <span className="badge badge-warning">
+                                {translateCategory(rec.scheme.scheme_category.split(",")[0].trim(), t)}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -311,8 +314,8 @@ export default function DashboardPage() {
                     <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
                       {n.message.substring(0, 100)}...
                     </div>
-                    <div style={{ fontSize: "0.150rem", color: "var(--text-muted)", marginTop: "0.5rem" }}>
-                      {new Date(n.created_at).toLocaleDateString()}
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.5rem" }}>
+                      {formatDate(n.created_at, language)}
                     </div>
                   </div>
                 ))}

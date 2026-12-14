@@ -11,6 +11,14 @@ import re
 from typing import Optional, Tuple, List, Dict, Any
 from app.models.user import User
 from app.models.scheme import Scheme
+from app.services.i18n import (
+    normalize_lang,
+    translate_state,
+    translate_social_category,
+    translate_gender,
+    t_msg,
+    format_indian_number,
+)
 
 
 # ===== State Aliases & Normalization Map =====
@@ -226,13 +234,14 @@ def extract_scheme_category_restriction(scheme: Scheme) -> Optional[str]:
     return None
 
 
-def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[str, str]]]:
+def check_hard_eligibility(user: User, scheme: Scheme, lang: str = "en") -> Tuple[bool, List[Dict[str, str]]]:
     """
     Evaluate strict hard eligibility gates.
     Returns:
         (passes_hard_gates, failed_criteria)
         failed_criteria is a list of {"criterion": str, "reason": str}.
     """
+    lang = normalize_lang(lang)
     failed: List[Dict[str, str]] = []
 
     # ----------------------------------------------------
@@ -241,41 +250,43 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
     scheme_cat = extract_scheme_category_restriction(scheme)
     if scheme_cat:
         user_cat = normalize_category(user.category)
+        disp_scheme_cat = translate_social_category(scheme_cat, lang)
+        disp_user_cat = translate_social_category(user_cat, lang)
         if not user_cat:
             # Profile category missing while scheme is strictly restricted
             failed.append({
                 "criterion": "category",
-                "reason": f"This scheme is restricted to {scheme_cat} applicants. Your profile category is not set.",
+                "reason": t_msg("cat_not_set", lang, scheme_cat=disp_scheme_cat),
             })
         elif scheme_cat == "SC":
             if user_cat != "SC":
                 failed.append({
                     "criterion": "category",
-                    "reason": f"This scheme is restricted to SC applicants. (Your category: {user_cat})",
+                    "reason": t_msg("cat_restricted", lang, scheme_cat=disp_scheme_cat, user_cat=disp_user_cat),
                 })
         elif scheme_cat == "ST":
             if user_cat != "ST":
                 failed.append({
                     "criterion": "category",
-                    "reason": f"This scheme is restricted to ST applicants. (Your category: {user_cat})",
+                    "reason": t_msg("cat_restricted", lang, scheme_cat=disp_scheme_cat, user_cat=disp_user_cat),
                 })
         elif scheme_cat == "SC/ST":
             if user_cat not in ("SC", "ST", "SC/ST"):
                 failed.append({
                     "criterion": "category",
-                    "reason": f"This scheme is restricted to SC/ST applicants. (Your category: {user_cat})",
+                    "reason": t_msg("cat_restricted", lang, scheme_cat=disp_scheme_cat, user_cat=disp_user_cat),
                 })
         elif scheme_cat == "OBC":
             if user_cat != "OBC":
                 failed.append({
                     "criterion": "category",
-                    "reason": f"This scheme is restricted to OBC applicants. (Your category: {user_cat})",
+                    "reason": t_msg("cat_restricted", lang, scheme_cat=disp_scheme_cat, user_cat=disp_user_cat),
                 })
         elif scheme_cat == "Minority":
             if not user.minority_status and user_cat != "Minority":
                 failed.append({
                     "criterion": "category",
-                    "reason": "This scheme is restricted to minority community applicants.",
+                    "reason": t_msg("minority_only", lang),
                 })
 
     # ----------------------------------------------------
@@ -285,15 +296,17 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
         scheme_state = extract_scheme_state(scheme)
         if scheme_state:
             user_state = normalize_state(user.state)
+            disp_scheme_state = translate_state(scheme_state, lang)
+            disp_user_state = translate_state(user_state, lang)
             if not user_state:
                 failed.append({
                     "criterion": "state",
-                    "reason": f"This scheme is restricted to residents of {scheme_state}. Your state is not specified.",
+                    "reason": t_msg("state_not_set", lang, scheme_state=disp_scheme_state),
                 })
             elif user_state != scheme_state:
                 failed.append({
                     "criterion": "state",
-                    "reason": f"This scheme is restricted to residents of {scheme_state}. (Your state: {user_state})",
+                    "reason": t_msg("state_restricted", lang, scheme_state=disp_scheme_state, user_state=disp_user_state),
                 })
 
     # ----------------------------------------------------
@@ -315,13 +328,13 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
         if user_gender in ("male", "man", "boy"):
             failed.append({
                 "criterion": "gender",
-                "reason": "This scheme is restricted to female applicants.",
+                "reason": t_msg("female_only", lang),
             })
     elif is_male_scheme:
         if user_gender in ("female", "woman", "girl"):
             failed.append({
                 "criterion": "gender",
-                "reason": "This scheme is restricted to male applicants.",
+                "reason": t_msg("male_only", lang),
             })
 
     # ----------------------------------------------------
@@ -331,12 +344,12 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
         if scheme.min_age and user.age < scheme.min_age:
             failed.append({
                 "criterion": "age",
-                "reason": f"Minimum age required is {scheme.min_age} years. (Your age: {user.age})",
+                "reason": t_msg("min_age", lang, min_age=scheme.min_age, user_age=user.age),
             })
         if scheme.max_age and user.age > scheme.max_age:
             failed.append({
                 "criterion": "age",
-                "reason": f"Maximum age allowed is {scheme.max_age} years. (Your age: {user.age})",
+                "reason": t_msg("max_age", lang, max_age=scheme.max_age, user_age=user.age),
             })
 
     # ----------------------------------------------------
@@ -346,7 +359,12 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
     if scheme.max_income and user_income and user_income > scheme.max_income:
         failed.append({
             "criterion": "income",
-            "reason": f"Annual family income exceeds maximum limit of ₹{scheme.max_income:,.0f}. (Your income: ₹{user_income:,.0f})",
+            "reason": t_msg(
+                "income_exceeded",
+                lang,
+                max_income=format_indian_number(scheme.max_income),
+                user_income=format_indian_number(user_income),
+            ),
         })
 
     # ----------------------------------------------------
@@ -357,35 +375,35 @@ def check_hard_eligibility(user: User, scheme: Scheme) -> Tuple[bool, List[Dict[
         if not user.is_farmer and "farmer" not in user_occ and "kisan" not in user_occ and "agriculture" not in user_occ:
             failed.append({
                 "criterion": "occupation",
-                "reason": "This scheme requires the applicant to be a farmer.",
+                "reason": t_msg("farmer_required", lang),
             })
 
     if scheme.requires_student:
         if not user.is_student and (user.employment_status or "").lower() != "student":
             failed.append({
                 "criterion": "student_status",
-                "reason": "This scheme requires the applicant to be an enrolled student.",
+                "reason": t_msg("student_required", lang),
             })
 
     if scheme.requires_disability:
         if not user.is_disabled:
             failed.append({
                 "criterion": "disability",
-                "reason": "This scheme requires a valid disability certificate.",
+                "reason": t_msg("disability_required", lang),
             })
 
     if scheme.requires_widow:
         if not user.is_widow:
             failed.append({
                 "criterion": "widow_status",
-                "reason": "This scheme is restricted to widows.",
+                "reason": t_msg("widow_required", lang),
             })
 
     if scheme.requires_senior_citizen:
         if not user.is_senior_citizen and (user.age is not None and user.age < 60):
             failed.append({
                 "criterion": "senior_citizen",
-                "reason": "This scheme is restricted to senior citizens (60+ years).",
+                "reason": t_msg("senior_required", lang),
             })
 
     passes_hard = len(failed) == 0
@@ -397,6 +415,7 @@ def calculate_eligibility_percentage(
     scheme: Scheme,
     passes_hard: bool,
     failed_criteria: List[Dict[str, str]],
+    lang: str = "en",
 ) -> Tuple[bool, float, float, List[str]]:
     """
     Authoritative single pipeline for calculating eligibility percentage and status.
@@ -409,6 +428,7 @@ def calculate_eligibility_percentage(
     Returns:
         (is_eligible, eligibility_percentage, score, matched_criteria)
     """
+    lang = normalize_lang(lang)
     if not passes_hard or len(failed_criteria) > 0:
         return False, 0.0, 0.0, []
 
@@ -416,37 +436,37 @@ def calculate_eligibility_percentage(
 
     # State condition
     if scheme.level == "Central":
-        matched.append("Central Government scheme — open nationwide")
+        matched.append(t_msg("central_nationwide", lang))
     else:
         st = extract_scheme_state(scheme)
         if st and normalize_state(user.state) == st:
-            matched.append(f"Resident of {st} requirement met")
+            matched.append(t_msg("state_met", lang, state=translate_state(st, lang)))
 
     # Category condition
     cat = extract_scheme_category_restriction(scheme)
     if cat:
-        matched.append(f"Social category ({normalize_category(user.category)}) matches scheme requirement")
+        matched.append(t_msg("category_met", lang, category=translate_social_category(normalize_category(user.category), lang)))
 
     # Gender condition
     if scheme.target_gender in ("female", "male"):
-        matched.append(f"Gender requirement met ({user.gender})")
+        matched.append(t_msg("gender_met", lang, gender=translate_gender(user.gender, lang)))
 
     # Age condition
     if user.age is not None and (scheme.min_age or scheme.max_age):
-        matched.append(f"Age {user.age} falls within eligible bounds")
+        matched.append(t_msg("age_met", lang, age=user.age))
 
     # Status conditions
     if scheme.requires_farmer and user.is_farmer:
-        matched.append("Farmer status verified")
+        matched.append(t_msg("farmer_verified", lang))
     if scheme.requires_student and user.is_student:
-        matched.append("Student enrollment verified")
+        matched.append(t_msg("student_verified", lang))
     if scheme.requires_disability and user.is_disabled:
-        matched.append("Disability status verified")
+        matched.append(t_msg("disability_verified", lang))
     if scheme.requires_senior_citizen and (user.is_senior_citizen or (user.age and user.age >= 60)):
-        matched.append("Senior citizen status verified")
+        matched.append(t_msg("senior_verified", lang))
 
     if not matched:
-        matched.append("General eligibility criteria met")
+        matched.append(t_msg("general_met", lang))
 
     # Profile completeness bonus (up to 15%)
     profile_fields = [

@@ -17,15 +17,16 @@ const CATEGORIES = [
 ];
 
 const STATS = [
-  { value: "300", labelKey: "schemes.schemesAvailable", defaultLabel: "Government Schemes" },
-  { value: "150", labelKey: "schemes.centralLevel", defaultLabel: "Central Schemes" },
-  { value: "150", labelKey: "schemes.stateLevel", defaultLabel: "State Schemes" },
-  { value: "10", labelKey: "nav.logoText", defaultLabel: "Languages Supported" },
+  { value: "300+", labelKey: "home.totalSchemesLabel", defaultLabel: "Government Schemes" },
+  { value: "150+", labelKey: "home.centralSchemesLabel", defaultLabel: "Central Schemes" },
+  { value: "150+", labelKey: "home.stateSchemesLabel", defaultLabel: "State Schemes" },
+  { value: "3", labelKey: "home.languagesSupportedLabel", defaultLabel: "Languages Supported" },
 ];
 
 export default function HomePage() {
   const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState("");
+  const currentYear = new Date().getFullYear();
 
   return (
     <div>
@@ -44,18 +45,18 @@ export default function HomePage() {
                 display: "inline-flex",
               }}
             >
-              🇮🇳 Empowering Every Indian Citizen
+              🇮🇳 {t("home.badge", "Empowering Every Indian Citizen").replace(/^🇮🇳\s*/, "")}
             </span>
             <h1 style={{ fontSize: "3rem", fontWeight: 800, marginBottom: "1.5rem", lineHeight: 1.1 }}>
-              {t("search.title", "Discover Government Schemes")}
+              {t("home.heroTitle", "Discover Government Schemes")}
               <span style={{ display: "block", color: "#fbbf24", marginTop: "0.5rem" }}>
-                {t("recommendations.title", "Tailored for You")}
+                {t("home.heroHighlight", "Tailored for You")}
               </span>
             </h1>
             <p style={{ fontSize: "1.125rem", opacity: 0.9, marginBottom: "2.5rem", lineHeight: 1.7 }}>
               {t(
-                "search.subtitle",
-                "AI-powered platform to explore 3,300+ Central & State government schemes. Check eligibility, get personalized recommendations, and apply — in your language."
+                "home.heroSubtitle",
+                "Discover 300+ Central and State Government schemes across India with deterministic eligibility checks and personalized AI guidance — in your language."
               )}
             </p>
 
@@ -128,9 +129,9 @@ export default function HomePage() {
       <section style={{ padding: "4rem 1.5rem" }}>
         <div className="container">
           <div style={{ textAlign: "center", marginBottom: "3rem" }}>
-            <h2 style={{ marginBottom: "0.150rem" }}>{t("schemes.allCategories", "Browse by Category")}</h2>
+            <h2 style={{ marginBottom: "0.150rem" }}>{t("home.browseCategories", "Browse by Category")}</h2>
             <p style={{ color: "var(--text-secondary)", maxWidth: "600px", margin: "0 auto" }}>
-              Explore schemes across major categories designed for farmers, students, women, businesses, and more.
+              {t("home.browseCategoriesSubtitle", "Explore schemes across major categories designed for farmers, students, women, businesses, and more.")}
             </p>
           </div>
           <div
@@ -176,7 +177,7 @@ export default function HomePage() {
                   <div>
                     <div style={{ fontWeight: 600, color: "var(--text)" }}>{t(cat.key, cat.name)}</div>
                     <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
-                      {t("schemes.viewDetails", "Explore schemes →")}
+                      {t("home.exploreSchemes", "Explore schemes →")}
                     </div>
                   </div>
                 </div>
@@ -190,40 +191,40 @@ export default function HomePage() {
       <section style={{ padding: "4rem 1.5rem", background: "var(--bg-sidebar)" }}>
         <div className="container">
           <div style={{ textAlign: "center", marginBottom: "3rem" }}>
-            <h2 style={{ marginBottom: "0.150rem" }}>Powered by AI</h2>
-            <p style={{ color: "var(--text-secondary)" }}>Smart features that make scheme discovery effortless</p>
+            <h2 style={{ marginBottom: "0.150rem" }}>{t("home.poweredByAi", "Powered by AI")}</h2>
+            <p style={{ color: "var(--text-secondary)" }}>{t("home.poweredByAiSubtitle", "Smart features that make scheme discovery effortless")}</p>
           </div>
           <div className="grid-cards" style={{ maxWidth: "1100px", margin: "0 auto" }}>
             {[
               {
                 icon: "🎯",
-                title: t("recommendations.title", "Top 5 Recommendations"),
-                desc: "AI evaluates strict eligibility gates to recommend only schemes you qualify for.",
+                title: t("home.featureRecsTitle", "Top 5 Recommendations"),
+                desc: t("home.featureRecsDesc", "AI evaluates strict eligibility gates to recommend only schemes you qualify for."),
               },
               {
                 icon: "✅",
-                title: t("eligibility.title", "Eligibility Checker"),
-                desc: "Check if you qualify with strict hard constraints (SC/ST, State, Gender, Age, Income).",
+                title: t("home.featureEligTitle", "Eligibility Checker"),
+                desc: t("home.featureEligDesc", "Check if you qualify with strict hard constraints (SC/ST, State, Gender, Age, Income)."),
               },
               {
                 icon: "🤖",
-                title: t("nav.aiChat", "Multilingual AI Chatbot"),
-                desc: "Ask questions in English, Telugu, or Hindi. The chatbot auto-detects language and replies natively.",
+                title: t("home.featureChatTitle", "Multilingual AI Chatbot"),
+                desc: t("home.featureChatDesc", "Ask questions in English, Telugu, or Hindi. The chatbot understands your language and replies clearly."),
               },
               {
                 icon: "🔔",
-                title: t("notifications.title", "Smart Notifications"),
-                desc: "Get alerted when scheme rules change, deadlines approach, or new schemes match your profile.",
+                title: t("home.featureNotifTitle", "Smart Notifications"),
+                desc: t("home.featureNotifDesc", "Get alerted when scheme rules change, deadlines approach, or new schemes match your profile."),
               },
               {
                 icon: "🌐",
-                title: "Multilingual Support",
-                desc: "Complete dashboard localization in English, Telugu, and Hindi.",
+                title: t("home.featureMultiTitle", "Multilingual Support"),
+                desc: t("home.featureMultiDesc", "Complete dashboard localization in English, Telugu, and Hindi."),
               },
               {
                 icon: "📊",
-                title: "Zero False-Positives",
-                desc: "Ineligible applicants always receive 0%, never 100% or misleading percentages.",
+                title: t("home.featureZeroFpTitle", "Zero False-Positives"),
+                desc: t("home.featureZeroFpDesc", "Ineligible applicants always receive 0%, never 100% or misleading percentages."),
               },
             ].map((feature, i) => (
               <div key={i} className="card animate-fade-in" style={{ animationDelay: `${i * 0.08}s` }}>
@@ -241,16 +242,16 @@ export default function HomePage() {
       {/* CTA */}
       <section style={{ padding: "5rem 1.5rem", textAlign: "center" }}>
         <div className="container" style={{ maxWidth: "600px" }}>
-          <h2 style={{ marginBottom: "1rem" }}>Ready to Discover Your Benefits?</h2>
+          <h2 style={{ marginBottom: "1rem" }}>{t("home.ctaTitle", "Ready to Discover Your Benefits?")}</h2>
           <p style={{ color: "var(--text-secondary)", marginBottom: "2rem" }}>
-            Create your profile and let AI find the best government schemes for you.
+            {t("home.ctaSubtitle", "Create your profile and let AI find the best government schemes for you.")}
           </p>
           <div style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}>
             <Link href="/auth/signup" className="btn btn-primary btn-lg">
-              {t("auth.signup", "Get Started Free →")}
+              {t("home.ctaSignup", "Get Started Free →")}
             </Link>
             <Link href="/schemes" className="btn btn-outline btn-lg">
-              {t("nav.schemes", "Browse All Schemes")}
+              {t("home.ctaBrowse", "Browse All Schemes")}
             </Link>
           </div>
         </div>
@@ -278,10 +279,10 @@ export default function HomePage() {
                   gap: "0.5rem",
                 }}
               >
-                🏛️ GovScheme AI
+                🏛️ {t("nav.logoText", "GovScheme AI")}
               </div>
               <p style={{ opacity: 0.7, fontSize: "0.8150rem", lineHeight: 1.6 }}>
-                AI-powered platform to help Indian citizens discover and access government schemes.
+                {t("home.footerDesc", "AI-powered platform to help Indian citizens discover and access government schemes.")}
               </p>
             </div>
             <div>
@@ -293,7 +294,7 @@ export default function HomePage() {
                   letterSpacing: "0.05em",
                 }}
               >
-                Platform
+                {t("home.footerPlatform", "Platform")}
               </h4>
               <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                 <Link
@@ -325,7 +326,7 @@ export default function HomePage() {
                   letterSpacing: "0.05em",
                 }}
               >
-                Categories
+                {t("home.footerCategories", "Categories")}
               </h4>
               <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                 <Link
@@ -364,7 +365,7 @@ export default function HomePage() {
               fontSize: "0.8125rem",
             }}
           >
-            © {new Date().getFullYear()} GovScheme AI. All rights reserved. Made for Indian citizens 🇮🇳
+            {t("home.footerCopyright", `© ${currentYear} GovScheme AI. All rights reserved. Made for Indian citizens 🇮🇳`, { year: currentYear })}
           </div>
         </div>
       </footer>

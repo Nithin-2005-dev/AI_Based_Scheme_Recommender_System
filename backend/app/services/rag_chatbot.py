@@ -16,6 +16,7 @@ from app.models.user import User
 from app.models.notification import ChatHistory
 from app.core.config import get_settings
 from app.services.eligibility_rules import detect_language
+from app.services.i18n import normalize_lang, get_scheme_field
 
 settings = get_settings()
 
@@ -150,12 +151,12 @@ class RAGChatbot:
             Format response → Translate to user's language → Return
           If general question → Existing RAG pipeline → Translate → Return
         """
-        # Dynamically detect language from the user question
+        # Respect user's selected UI language; only switch if user explicitly wrote in Telugu/Hindi script
         detected_lang = detect_language(message)
         if detected_lang in ("te", "hi"):
             language = detected_lang
-        elif language not in SUPPORTED_CHAT_LANGUAGES:
-            language = "en"
+        else:
+            language = normalize_lang(language)
 
         if not session_id:
             session_id = str(uuid.uuid4())
@@ -249,33 +250,62 @@ class RAGChatbot:
         return "general"
 
     def _extract_scheme_name(self, message: str) -> str:
-        """Extract scheme name from user message."""
+        """Extract scheme name from user message (EN, TE, HI)."""
+        # Map common Telugu/Hindi scheme mentions to canonical search substrings
+        alias_map = {
+            "కిసాన్": "Kisan",
+            "किसान": "Kisan",
+            "ఆవాస్": "Awas",
+            "आवास": "Awas",
+            "ఆయుష్మాన్": "Ayushman",
+            "आयुष्मान": "Ayushman",
+            "ముద్ర": "Mudra",
+            "मुद्रा": "Mudra",
+            "స్కాలర్‌షిప్": "Scholarship",
+            "छात्रवृत्ति": "Scholarship",
+        }
+        normalized_msg = message
+        for src, dst in alias_map.items():
+            if src in normalized_msg:
+                normalized_msg = normalized_msg.replace(src, dst)
+
         # Common patterns
         patterns = [
             r'eligible for\s+(.+?)[\?\.\!]?$',
             r'not eligible for\s+(.+?)[\?\.\!]?$',
             r'eligibility for\s+(.+?)[\?\.\!]?$',
             r'about\s+(.+?)[\?\.\!]?$',
-            r'(?:pm|pradhan mantri|national)\s+\w+(?:\s+\w+)*',
+            r'(?:pm|pradhan mantri|national)\s+[a-zA-Z0-9\-]+(?:\s+[a-zA-Z0-9\-]+)*',
         ]
 
         for pattern in patterns:
-            match = re.search(pattern, message, re.IGNORECASE)
+            match = re.search(pattern, normalized_msg, re.IGNORECASE)
             if match:
                 name = match.group(1) if match.lastindex else match.group(0)
                 return name.strip().rstrip('?!.')
 
+        # Check acronyms like PMAY, PMJAY, NPS, etc.
+        acronym = re.search(r'\b([A-Z]{3,10})\b', normalized_msg)
+        if acronym:
+            return acronym.group(1)
+
         # Fallback: extract after "for" keyword
-        for_match = re.search(r'for\s+(.+?)[\?\.\!]?$', message, re.IGNORECASE)
+        for_match = re.search(r'for\s+(.+?)[\?\.\!]?$', normalized_msg, re.IGNORECASE)
         if for_match:
             return for_match.group(1).strip().rstrip('?!.')
 
-        # Last resort: use the whole message minus common question words
+        # Last resort: strip common question words across EN/TE/HI
         cleaned = re.sub(
             r'\b(what|why|how|am|i|is|can|the|a|an|my|not|eligible|eligibility|for|show|tell|me|about|schemes|scheme)\b',
-            '', message, flags=re.IGNORECASE
-        ).strip()
-        return cleaned if cleaned else message
+            '', normalized_msg, flags=re.IGNORECASE
+        )
+        for sw in [
+            "కు", "కి", "లో", "నాకు", "అర్హత", "ఉందా", "ఎందుకు", "అనర్హ", "లేదు", "పథకానికి", "పథకం",
+            "के लिए", "पात्र", "हूँ", "क्या", "मैं", "क्यों", "नहीं", "अपात्र", "योजना", "बताओ",
+        ]:
+            cleaned = cleaned.replace(sw, " ")
+        cleaned = re.sub(r'[?\.\!]+', '', cleaned).strip()
+        return cleaned if cleaned else normalized_msg
 
     async def _handle_personal_eligibility(self, user: User, language: str) -> tuple:
         """Handle 'What schemes am I eligible for?' using deterministic engine."""
@@ -283,7 +313,7 @@ class RAGChatbot:
 
         templates = RESPONSE_TEMPLATES.get(language, RESPONSE_TEMPLATES["en"])
         checker = EligibilityChecker(self.db)
-        eligible_schemes = await checker.get_eligible_schemes_for_chatbot(user, limit=10)
+        eligible_schemes = await checker.get_eligible_schemes_for_chatbot(user, limit=10, lang=language)
 
         citations = []
 
@@ -321,7 +351,7 @@ class RAGChatbot:
 
         templates = RESPONSE_TEMPLATES.get(language, RESPONSE_TEMPLATES["en"])
         checker = EligibilityChecker(self.db)
-        result = await checker.check_scheme_for_chatbot(user, scheme_name)
+        result = await checker.check_scheme_for_chatbot(user, scheme_name, lang=language)
 
         if not result.get("found"):
             return templates["not_found"].format(name=scheme_name), [], 0.5
@@ -340,7 +370,8 @@ class RAGChatbot:
         else:
             parts.append(templates["specific_not_eligible"].format(name=result["scheme_name"]))
             for criteria in result["failed_criteria"]:
-                parts.append(f"  {templates['failed'].format(criteria=criteria)}")
+                reason = criteria.get("reason", str(criteria)) if isinstance(criteria, dict) else str(criteria)
+                parts.append(f"  {templates['failed'].format(criteria=reason)}")
 
         if result.get("missing_documents"):
             if language == "te":
@@ -362,7 +393,7 @@ class RAGChatbot:
 
         templates = RESPONSE_TEMPLATES.get(language, RESPONSE_TEMPLATES["en"])
         checker = EligibilityChecker(self.db)
-        result = await checker.check_scheme_for_chatbot(user, scheme_name)
+        result = await checker.check_scheme_for_chatbot(user, scheme_name, lang=language)
 
         if not result.get("found"):
             return templates["not_found"].format(name=scheme_name), [], 0.5
@@ -389,7 +420,8 @@ class RAGChatbot:
             parts.append(templates["specific_not_eligible"].format(name=result["scheme_name"]))
             if result["failed_criteria"]:
                 for criteria in result["failed_criteria"]:
-                    parts.append(f"  {templates['failed'].format(criteria=criteria)}")
+                    reason = criteria.get("reason", str(criteria)) if isinstance(criteria, dict) else str(criteria)
+                    parts.append(f"  {templates['failed'].format(criteria=reason)}")
             if result["matched_criteria"]:
                 parts.append("")
                 if language == "te":
@@ -525,6 +557,16 @@ class RAGChatbot:
         confidence = 0.0
         templates = RESPONSE_TEMPLATES.get(language, RESPONSE_TEMPLATES["en"])
 
+        def loc_name(s: Scheme) -> str:
+            return get_scheme_field(s.slug, "scheme_name", s.scheme_name, language) or s.scheme_name
+
+        def loc_level(level: str) -> str:
+            if language == "te":
+                return "కేంద్ర" if level == "Central" else "రాష్ట్ర"
+            if language == "hi":
+                return "केंद्रीय" if level == "Central" else "राज्य"
+            return level
+
         if intent in ("eligibility_info", "eligibility"):
             if language == "te":
                 answer_parts.append("అధికారిక పథకం పత్రాల ఆధారంగా, అర్హత ప్రమాణాలు:\n")
@@ -533,12 +575,14 @@ class RAGChatbot:
             else:
                 answer_parts.append("Based on official scheme documents, here are the eligibility criteria:\n")
             for i, scheme in enumerate(schemes[:3], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}**")
-                if scheme.eligibility:
-                    answer_parts.append(f"{scheme.eligibility[:600]}")
+                sname = loc_name(scheme)
+                selig = get_scheme_field(scheme.slug, "eligibility", scheme.eligibility, language) or ""
+                answer_parts.append(f"**{i}. {sname}**")
+                if selig:
+                    answer_parts.append(f"{selig[:600]}")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.2), 2),
                 })
@@ -552,12 +596,14 @@ class RAGChatbot:
             else:
                 answer_parts.append("Here are the benefits provided under these schemes:\n")
             for i, scheme in enumerate(schemes[:3], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}**")
-                if scheme.benefits:
-                    answer_parts.append(f"{scheme.benefits[:600]}")
+                sname = loc_name(scheme)
+                sben = get_scheme_field(scheme.slug, "benefits", scheme.benefits, language) or ""
+                answer_parts.append(f"**{i}. {sname}**")
+                if sben:
+                    answer_parts.append(f"{sben[:600]}")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.2), 2),
                 })
@@ -571,12 +617,14 @@ class RAGChatbot:
             else:
                 answer_parts.append("The following documents are required:\n")
             for i, scheme in enumerate(schemes[:3], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}**")
-                if scheme.documents_required:
-                    answer_parts.append(f"{scheme.documents_required[:600]}")
+                sname = loc_name(scheme)
+                sdocs = get_scheme_field(scheme.slug, "documents_required", scheme.documents_required, language) or ""
+                answer_parts.append(f"**{i}. {sname}**")
+                if sdocs:
+                    answer_parts.append(f"{sdocs[:600]}")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.2), 2),
                 })
@@ -590,12 +638,14 @@ class RAGChatbot:
             else:
                 answer_parts.append("Here's how to apply:\n")
             for i, scheme in enumerate(schemes[:3], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}**")
-                if scheme.application_process:
-                    answer_parts.append(f"{scheme.application_process[:600]}")
+                sname = loc_name(scheme)
+                sapp = get_scheme_field(scheme.slug, "application_process", scheme.application_process, language) or ""
+                answer_parts.append(f"**{i}. {sname}**")
+                if sapp:
+                    answer_parts.append(f"{sapp[:600]}")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.2), 2),
                 })
@@ -609,12 +659,14 @@ class RAGChatbot:
             else:
                 answer_parts.append(f"I found {len(schemes)} relevant scheme(s):\n")
             for i, scheme in enumerate(schemes[:5], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}** ({scheme.level})")
-                if scheme.details:
-                    answer_parts.append(f"   {scheme.details[:200]}...")
+                sname = loc_name(scheme)
+                sdet = get_scheme_field(scheme.slug, "details", scheme.details, language) or ""
+                answer_parts.append(f"**{i}. {sname}** ({loc_level(scheme.level)})")
+                if sdet:
+                    answer_parts.append(f"   {sdet[:200]}...")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.15), 2),
                 })
@@ -628,19 +680,22 @@ class RAGChatbot:
             else:
                 answer_parts.append("Here's what I found related to your question:\n")
             for i, scheme in enumerate(schemes[:3], 1):
-                answer_parts.append(f"**{i}. {scheme.scheme_name}** ({scheme.level})")
-                if scheme.details:
-                    answer_parts.append(f"   {scheme.details[:300]}")
-                if scheme.benefits:
+                sname = loc_name(scheme)
+                sdet = get_scheme_field(scheme.slug, "details", scheme.details, language) or ""
+                sben = get_scheme_field(scheme.slug, "benefits", scheme.benefits, language) or ""
+                answer_parts.append(f"**{i}. {sname}** ({loc_level(scheme.level)})")
+                if sdet:
+                    answer_parts.append(f"   {sdet[:300]}")
+                if sben:
                     if language == "te":
-                        answer_parts.append(f"   **ప్రయోజనాలు:** {scheme.benefits[:200]}")
+                        answer_parts.append(f"   **ప్రయోజనాలు:** {sben[:200]}")
                     elif language == "hi":
-                        answer_parts.append(f"   **लाभ:** {scheme.benefits[:200]}")
+                        answer_parts.append(f"   **लाभ:** {sben[:200]}")
                     else:
-                        answer_parts.append(f"   **Benefits:** {scheme.benefits[:200]}")
+                        answer_parts.append(f"   **Benefits:** {sben[:200]}")
                 answer_parts.append("")
                 citations.append({
-                    "scheme_name": scheme.scheme_name,
+                    "scheme_name": sname,
                     "slug": scheme.slug,
                     "relevance": round(1.0 - (i * 0.2), 2),
                 })

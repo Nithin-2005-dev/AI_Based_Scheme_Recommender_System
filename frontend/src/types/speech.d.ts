@@ -71,6 +71,7 @@ interface SpeechGrammar {
   weight: number;
 }
 
+/* eslint-disable no-var */
 declare var SpeechRecognition: {
   new (): SpeechRecognition;
   prototype: SpeechRecognition;
@@ -80,3 +81,4 @@ declare var webkitSpeechRecognition: {
   new (): SpeechRecognition;
   prototype: SpeechRecognition;
 };
+/* eslint-enable no-var */

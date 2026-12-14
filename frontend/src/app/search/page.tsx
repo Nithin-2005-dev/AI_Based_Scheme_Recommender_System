@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatNumber, translateCategory } from "@/lib/i18nHelpers";
 
 interface SearchResult {
   id: number;
@@ -20,7 +21,7 @@ interface SearchResult {
 
 function SearchContent() {
   const searchParams = useSearchParams();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
@@ -32,18 +33,10 @@ function SearchContent() {
   const [category, setCategory] = useState("");
   const [level, setLevel] = useState("");
 
-  useEffect(() => {
-    const q = searchParams.get("q");
-    if (q) {
-      setQuery(q);
-      doSearch(q, 1);
-    }
-  }, [searchParams]);
-
-  const doSearch = async (q: string, p: number) => {
+  const doSearch = useCallback(async (q: string, p: number) => {
     setLoading(true);
     try {
-      const data = (await api.search({ q, page: p, page_size: 12, category, level })) as {
+      const data = (await api.search({ q, page: p, page_size: 12, category, level, lang: language })) as {
         results: SearchResult[];
         total: number;
         suggestions: string[];
@@ -56,7 +49,15 @@ function SearchContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [category, level, language]);
+
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q) {
+      setQuery(q);
+      doSearch(q, 1);
+    }
+  }, [searchParams, doSearch]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,7 +210,7 @@ function SearchContent() {
         ) : results.length > 0 ? (
           <>
             <p style={{ color: "var(--text-muted)", marginBottom: "1.5rem" }}>
-              {t("search.resultsCount", `${total} result${total !== 1 ? "s" : ""} found`, { count: total })}
+              {t("search.resultsCount", `${total} result(s) found`, { count: formatNumber(total, language) })}
             </p>
             <div className="grid-cards">
               {results.map((scheme, i) => (
@@ -223,8 +224,8 @@ function SearchContent() {
                         {scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                       </span>
                       {scheme.scheme_category && (
-                        <span className="badge badge-warning" style={{ fontSize: "0.68150rem" }}>
-                          {scheme.scheme_category.split(",")[0].trim().substring(0, 20)}
+                        <span className="badge badge-warning" style={{ fontSize: "0.75rem" }}>
+                          {translateCategory(scheme.scheme_category.split(",")[0].trim(), t)}
                         </span>
                       )}
                     </div>
@@ -265,15 +266,18 @@ function SearchContent() {
   );
 }
 
+function SearchFallback() {
+  const { t } = useLanguage();
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {t("common.loading", "Loading...")}
+    </div>
+  );
+}
+
 export default function SearchPage() {
   return (
-    <Suspense
-      fallback={
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<SearchFallback />}>
       <SearchContent />
     </Suspense>
   );

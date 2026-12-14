@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatNumber, translateCategory, translateState } from "@/lib/i18nHelpers";
 
 interface EligibilityScheme {
   scheme_id: number;
@@ -38,7 +39,7 @@ interface EligibilityData {
 
 export default function EligibilityPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [data, setData] = useState<EligibilityData | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"eligible" | "ineligible">("eligible");
@@ -61,7 +62,7 @@ export default function EligibilityPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const params: Record<string, string | number> = { page, page_size: 30 };
+      const params: Record<string, string | number> = { page, page_size: 30, lang: language };
       if (search) params.search = search;
       if (category) params.category = category;
       if (stateFilter) params.state = stateFilter;
@@ -78,7 +79,7 @@ export default function EligibilityPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, page, search, category, stateFilter]);
+  }, [tab, page, search, category, stateFilter, language]);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -126,7 +127,7 @@ export default function EligibilityPage() {
             }}
           >
             <div className="stat-value" style={{ color: "var(--success)" }}>
-              {data?.eligible_count ?? "—"}
+              {data ? formatNumber(data.eligible_count, language) : "—"}
             </div>
             <div className="stat-label">{t("eligibility.eligibleCount", "Eligible Schemes")}</div>
           </div>
@@ -143,7 +144,7 @@ export default function EligibilityPage() {
             }}
           >
             <div className="stat-value" style={{ color: "var(--error)" }}>
-              {data?.ineligible_count ?? "—"}
+              {data ? formatNumber(data.ineligible_count, language) : "—"}
             </div>
             <div className="stat-label">{t("eligibility.ineligibleCount", "Not Eligible")}</div>
           </div>
@@ -195,14 +196,24 @@ export default function EligibilityPage() {
             style={{ minWidth: "140px" }}
           >
             <option value="">{t("schemes.allStates", "All States")}</option>
-            <option value="Telangana">Telangana</option>
-            <option value="Andhra Pradesh">Andhra Pradesh</option>
-            <option value="Karnataka">Karnataka</option>
-            <option value="Tamil Nadu">Tamil Nadu</option>
-            <option value="Maharashtra">Maharashtra</option>
-            <option value="Delhi">Delhi</option>
-            <option value="Uttar Pradesh">Uttar Pradesh</option>
-            <option value="Rajasthan">Rajasthan</option>
+            {[
+              "Telangana",
+              "Andhra Pradesh",
+              "Karnataka",
+              "Tamil Nadu",
+              "Maharashtra",
+              "Delhi",
+              "Uttar Pradesh",
+              "Rajasthan",
+              "Puducherry",
+              "West Bengal",
+              "Kerala",
+              "Gujarat",
+            ].map((s) => (
+              <option key={s} value={s}>
+                {translateState(s, t)}
+              </option>
+            ))}
           </select>
           <button type="submit" className="btn btn-primary">
             🔍 {t("common.search", "Search")}
@@ -295,7 +306,9 @@ export default function EligibilityPage() {
                           {scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                         </span>
                         {scheme.scheme_category && (
-                          <span className="badge badge-warning">{scheme.scheme_category.split(",")[0].trim()}</span>
+                          <span className="badge badge-warning">
+                            {translateCategory(scheme.scheme_category.split(",")[0].trim(), t)}
+                          </span>
                         )}
                       </div>
                       <Link href={`/schemes/${scheme.slug}`} style={{ textDecoration: "none" }}>

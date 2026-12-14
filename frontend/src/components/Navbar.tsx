@@ -135,10 +135,11 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
                 fontWeight: 600,
                 fontSize: "0.8150rem",
               }}
-              title="Switch Language"
+              title={t("nav.switchLanguage", "Switch Language")}
+              aria-label={t("nav.switchLanguage", "Switch Language")}
             >
               <span>{supportedLanguages.find((l) => l.code === language)?.flag || "🌐"}</span>
-              <span>{supportedLanguages.find((l) => l.code === language)?.nativeName || "Language"}</span>
+              <span>{supportedLanguages.find((l) => l.code === language)?.nativeName || t("nav.language", "Language")}</span>
               <span style={{ fontSize: "0.65rem" }}>▼</span>
             </button>
 

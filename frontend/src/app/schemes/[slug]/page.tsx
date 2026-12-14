@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDate, formatNumber, translateCategory } from "@/lib/i18nHelpers";
 
 interface SchemeDetail {
   id: number;
@@ -20,6 +21,7 @@ interface SchemeDetail {
   scheme_category: string;
   official_website: string;
   application_link: string;
+  deadline?: string | null;
   version: number;
   view_count: number;
 }
@@ -37,7 +39,7 @@ interface EligibilityResult {
 export default function SchemeDetailPage() {
   const params = useParams();
   const slug = params.slug as string;
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [scheme, setScheme] = useState<SchemeDetail | null>(null);
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
   const [checkingEligibility, setCheckingEligibility] = useState(false);
@@ -47,28 +49,28 @@ export default function SchemeDetailPage() {
   const [activeTab, setActiveTab] = useState("details");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
-  useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    setIsLoggedIn(!!token);
-    loadScheme();
-  }, [slug]);
-
-  const loadScheme = async () => {
+  const loadScheme = useCallback(async () => {
     try {
-      const data = (await api.getScheme(slug)) as SchemeDetail;
+      const data = (await api.getScheme(slug, language)) as SchemeDetail;
       setScheme(data);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [slug, language]);
 
-  const checkEligibility = async () => {
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+    setIsLoggedIn(!!token);
+    loadScheme();
+  }, [loadScheme]);
+
+  const checkEligibility = useCallback(async () => {
     if (!scheme) return;
     setCheckingEligibility(true);
     try {
-      const result = (await api.checkEligibility(scheme.id)) as EligibilityResult;
+      const result = (await api.checkEligibility(scheme.id, language)) as EligibilityResult;
       setEligibility(result);
       setActiveTab("eligibility");
     } catch (err) {
@@ -76,7 +78,16 @@ export default function SchemeDetailPage() {
     } finally {
       setCheckingEligibility(false);
     }
-  };
+  }, [scheme, language]);
+
+  // Re-evaluate eligibility in newly selected language if user already ran check
+  useEffect(() => {
+    if (eligibility && scheme) {
+      api.checkEligibility(scheme.id, language)
+        .then((res) => setEligibility(res as EligibilityResult))
+        .catch(() => {});
+    }
+  }, [language]);
 
   const saveScheme = async () => {
     if (!scheme) return;
@@ -143,12 +154,17 @@ export default function SchemeDetailPage() {
             </span>
             {scheme.scheme_category && (
               <span className="badge" style={{ background: "rgba(255,255,255,0.15)", color: "white" }}>
-                {scheme.scheme_category.split(",")[0].trim()}
+                {translateCategory(scheme.scheme_category.split(",")[0].trim(), t)}
               </span>
             )}
             <span className="badge" style={{ background: "rgba(255,255,255,0.1)", color: "white" }}>
-              v{scheme.version}
+              v{formatNumber(scheme.version, language)}
             </span>
+            {scheme.deadline && (
+              <span className="badge" style={{ background: "rgba(255,255,255,0.15)", color: "white" }}>
+                ⏰ {t("schemeDetail.deadline", "Application Deadline")}: {formatDate(scheme.deadline, language)}
+              </span>
+            )}
           </div>
           <h1 style={{ fontSize: "1.150rem", lineHeight: 1.3, marginBottom: "1rem" }}>{scheme.scheme_name}</h1>
           <div style={{ display: "flex", gap: "0.150rem", flexWrap: "wrap" }}>
@@ -168,7 +184,7 @@ export default function SchemeDetailPage() {
                   style={{ background: "rgba(255,255,255,0.2)", color: "white" }}
                   disabled={saving || saved}
                 >
-                  {saved ? `❤️ ${t("schemes.savedScheme", "Saved")}` : saving ? "Saving..." : `🤍 ${t("schemes.saveScheme", "Save Scheme")}`}
+                  {saved ? `❤️ ${t("schemes.savedScheme", "Saved")}` : saving ? t("profile.saving", "Saving...") : `🤍 ${t("schemes.saveScheme", "Save Scheme")}`}
                 </button>
               </>
             )}
@@ -360,7 +376,7 @@ export default function SchemeDetailPage() {
             <div>
               <h3 style={{ marginBottom: "1rem" }}>{t("schemes.details", "Scheme Details")}</h3>
               <div style={{ whiteSpace: "pre-wrap", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-                {scheme.details || "No details available."}
+                {scheme.details || t("schemeDetail.noDetails", "No details available.")}
               </div>
             </div>
           )}
@@ -368,7 +384,7 @@ export default function SchemeDetailPage() {
             <div>
               <h3 style={{ marginBottom: "1rem" }}>{t("schemes.eligibility", "Eligibility Criteria")}</h3>
               <div style={{ whiteSpace: "pre-wrap", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-                {scheme.eligibility || "No eligibility criteria specified."}
+                {scheme.eligibility || t("schemeDetail.noEligibility", "No eligibility criteria specified.")}
               </div>
             </div>
           )}
@@ -376,7 +392,7 @@ export default function SchemeDetailPage() {
             <div>
               <h3 style={{ marginBottom: "1rem" }}>{t("schemes.benefits", "Benefits")}</h3>
               <div style={{ whiteSpace: "pre-wrap", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-                {scheme.benefits || "No benefits information available."}
+                {scheme.benefits || t("schemeDetail.noBenefits", "No benefits information available.")}
               </div>
             </div>
           )}
@@ -384,7 +400,7 @@ export default function SchemeDetailPage() {
             <div>
               <h3 style={{ marginBottom: "1rem" }}>{t("schemes.howToApply", "How to Apply")}</h3>
               <div style={{ whiteSpace: "pre-wrap", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-                {scheme.application_process || "No application process information available."}
+                {scheme.application_process || t("schemeDetail.noApplication", "No application process information available.")}
               </div>
               {scheme.official_website && (
                 <div style={{ marginTop: "1.5rem" }}>
@@ -404,7 +420,7 @@ export default function SchemeDetailPage() {
             <div>
               <h3 style={{ marginBottom: "1rem" }}>{t("schemes.documentsRequired", "Required Documents")}</h3>
               <div style={{ whiteSpace: "pre-wrap", color: "var(--text-secondary)", lineHeight: 1.8 }}>
-                {scheme.documents_required || "No document requirements specified."}
+                {scheme.documents_required || t("schemeDetail.noDocuments", "No document requirements specified.")}
               </div>
             </div>
           )}

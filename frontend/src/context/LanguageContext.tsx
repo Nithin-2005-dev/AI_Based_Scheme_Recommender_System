@@ -27,12 +27,23 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       if (saved && (saved === "en" || saved === "te" || saved === "hi")) {
         setLanguageState(saved);
         document.documentElement.lang = saved;
+      } else {
+        document.documentElement.lang = "en";
       }
     } catch {
       // localStorage may fail in some environments
     } finally {
       setIsHydrated(true);
     }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "preferred_language" && (e.newValue === "en" || e.newValue === "te" || e.newValue === "hi")) {
+        setLanguageState(e.newValue);
+        document.documentElement.lang = e.newValue;
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const setLanguage = useCallback((newLang: SupportedLanguage) => {

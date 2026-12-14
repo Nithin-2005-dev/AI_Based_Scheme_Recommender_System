@@ -63,11 +63,20 @@ class ApiClient {
     }
   }
 
+  private getPreferredLanguage(): string {
+    if (typeof window === "undefined") return "en";
+    const saved = localStorage.getItem("preferred_language");
+    if (saved === "en" || saved === "te" || saved === "hi") return saved;
+    return "en";
+  }
+
   async request<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
     const { method = "GET", body, headers = {}, requireAuth = true } = options;
+    const lang = this.getPreferredLanguage();
 
     const requestHeaders: Record<string, string> = {
       "Content-Type": "application/json",
+      "Accept-Language": lang,
       ...headers,
     };
 
@@ -157,22 +166,25 @@ class ApiClient {
   // Schemes
   async getSchemes(params: Record<string, string | number> = {}) {
     const searchParams = new URLSearchParams();
+    if (!params.lang) searchParams.set("lang", this.getPreferredLanguage());
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") searchParams.set(k, String(v));
     });
     return this.request(`/api/v1/schemes?${searchParams}`, { requireAuth: false });
   }
 
-  async getScheme(slug: string) {
-    return this.request(`/api/v1/schemes/${slug}`, { requireAuth: false });
+  async getScheme(slug: string, lang?: string) {
+    const activeLang = lang || this.getPreferredLanguage();
+    return this.request(`/api/v1/schemes/${slug}?lang=${encodeURIComponent(activeLang)}`, { requireAuth: false });
   }
 
   async getCategories() {
     return this.request("/api/v1/schemes/categories", { requireAuth: false });
   }
 
-  async getPopularSchemes(limit = 10) {
-    return this.request(`/api/v1/schemes/popular?limit=${limit}`, { requireAuth: false });
+  async getPopularSchemes(limit = 10, lang?: string) {
+    const activeLang = lang || this.getPreferredLanguage();
+    return this.request(`/api/v1/schemes/popular?limit=${limit}&lang=${encodeURIComponent(activeLang)}`, { requireAuth: false });
   }
 
   async saveScheme(schemeId: number) {
@@ -192,13 +204,15 @@ class ApiClient {
   }
 
   // Recommendations
-  async getRecommendations(topK = 5) {
-    return this.request(`/api/v1/recommendations?top_k=${topK}`);
+  async getRecommendations(topK = 5, lang?: string) {
+    const activeLang = lang || this.getPreferredLanguage();
+    return this.request(`/api/v1/recommendations?top_k=${topK}&lang=${encodeURIComponent(activeLang)}`);
   }
 
   // Eligibility — Full dashboard
   async getFullEligibility(params: Record<string, string | number> = {}) {
     const searchParams = new URLSearchParams();
+    if (!params.lang) searchParams.set("lang", this.getPreferredLanguage());
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") searchParams.set(k, String(v));
     });
@@ -207,6 +221,7 @@ class ApiClient {
 
   async getEligibleSchemes(params: Record<string, string | number> = {}) {
     const searchParams = new URLSearchParams();
+    if (!params.lang) searchParams.set("lang", this.getPreferredLanguage());
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") searchParams.set(k, String(v));
     });
@@ -215,6 +230,7 @@ class ApiClient {
 
   async getIneligibleSchemes(params: Record<string, string | number> = {}) {
     const searchParams = new URLSearchParams();
+    if (!params.lang) searchParams.set("lang", this.getPreferredLanguage());
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") searchParams.set(k, String(v));
     });
@@ -222,13 +238,15 @@ class ApiClient {
   }
 
   // Eligibility — Single scheme
-  async checkEligibility(schemeId: number) {
-    return this.request(`/api/v1/eligibility/check/${schemeId}`);
+  async checkEligibility(schemeId: number, lang?: string) {
+    const activeLang = lang || this.getPreferredLanguage();
+    return this.request(`/api/v1/eligibility/check/${schemeId}?lang=${encodeURIComponent(activeLang)}`);
   }
 
   // Search
   async search(params: Record<string, string | number> = {}) {
     const searchParams = new URLSearchParams();
+    if (!params.lang) searchParams.set("lang", this.getPreferredLanguage());
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") searchParams.set(k, String(v));
     });
@@ -240,8 +258,9 @@ class ApiClient {
   }
 
   // Notifications
-  async getNotifications(page = 1) {
-    return this.request(`/api/v1/notifications?page=${page}`);
+  async getNotifications(page = 1, lang?: string) {
+    const activeLang = lang || this.getPreferredLanguage();
+    return this.request(`/api/v1/notifications?page=${page}&lang=${encodeURIComponent(activeLang)}`);
   }
 
   async getUnreadCount() {

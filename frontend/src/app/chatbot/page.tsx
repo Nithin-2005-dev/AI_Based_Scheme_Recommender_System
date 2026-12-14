@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
 import { SupportedLanguage } from "@/locales";
+import { formatNumber } from "@/lib/i18nHelpers";
 
 /* ===================================================================
  * Types
@@ -172,7 +173,7 @@ export default function ChatbotPage() {
   const router = useRouter();
 
   // Chat state
-  const { language, setLanguage } = useLanguage();
+  const { language, setLanguage, t: uiT } = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -196,6 +197,7 @@ export default function ChatbotPage() {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const startListeningRef = useRef<() => void>(() => {});
 
   /* ---- Init ---- */
   useEffect(() => {
@@ -272,7 +274,7 @@ export default function ChatbotPage() {
         setVoiceState("idle");
         // Voice conversation: auto-start listening after response finishes
         if (voiceConversation) {
-          setTimeout(() => startListening(), 500);
+          setTimeout(() => startListeningRef.current(), 500);
         }
       };
       utterance.onerror = () => {
@@ -324,10 +326,6 @@ export default function ChatbotPage() {
           language?: string;
         };
 
-        if (data.language && data.language !== language && (data.language === "en" || data.language === "te" || data.language === "hi")) {
-          setLanguage(data.language as SupportedLanguage);
-        }
-
         setSessionId(data.session_id);
         setVoiceState("responding");
 
@@ -350,12 +348,7 @@ export default function ChatbotPage() {
           setVoiceState("idle");
         }
       } catch {
-        const errorMsg =
-          language === "te"
-            ? "క్షమించండి, ఒక లోపం సంభవించింది. దయచేసి మళ్ళీ ప్రయత్నించండి."
-            : language === "hi"
-              ? "क्षमा करें, एक त्रुटि हुई। कृपया पुनः प्रयास करें।"
-              : "Sorry, I encountered an error. Please try again.";
+        const errorMsg = uiT("chatbot.errorReply", "Sorry, I encountered an error. Please try again.");
         setMessages((prev) => [...prev, { role: "assistant", message: errorMsg }]);
         setVoiceState("error");
         setTimeout(() => setVoiceState("idle"), 2000);
@@ -363,7 +356,7 @@ export default function ChatbotPage() {
         setLoading(false);
       }
     },
-    [loading, sessionId, language, voiceConversation, messages.length, speakText],
+    [loading, sessionId, language, voiceConversation, messages.length, speakText, uiT],
   );
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -487,6 +480,10 @@ export default function ChatbotPage() {
     }
   }, []);
 
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
+
   const toggleListening = useCallback(() => {
     if (voiceState === "listening") {
       stopListening();
@@ -526,32 +523,28 @@ export default function ChatbotPage() {
         {/* ===== Header ===== */}
         <div className="chat-header">
           <div>
-            <h2 style={{ fontSize: "1.25rem", marginBottom: "0.125rem" }}>🤖 AI Scheme Assistant</h2>
+            <h2 style={{ fontSize: "1.25rem", marginBottom: "0.125rem" }}>🤖 {uiT("chatbot.title", "AI Scheme Assistant")}</h2>
             <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>
-              {language === "te"
-                ? "అధికారిక ప్రభుత్వ పథకాల ఆధారంగా"
-                : language === "hi"
-                  ? "आधिकारिक सरकारी योजनाओं पर आधारित"
-                  : "Powered by official government scheme documents"}
+              {uiT("chatbot.poweredBy", "Powered by official government scheme documents")}
             </p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.150rem", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             {/* Voice conversation toggle */}
             {sttSupported && (
-              <label className="voice-conv-toggle" title="Auto voice conversation mode">
+              <label className="voice-conv-toggle" title={uiT("chatbot.voiceModeTitle", "Auto voice conversation mode")}>
                 <input
                   type="checkbox"
                   checked={voiceConversation}
                   onChange={(e) => setVoiceConversation(e.target.checked)}
                   style={{ accentColor: "var(--primary-light)" }}
                 />
-                <span>{language === "te" ? "వాయిస్ సంభాషణ" : language === "hi" ? "वॉइस वार्तालाप" : "Voice Conversation"}</span>
+                <span>{uiT("chatbot.voiceConversation", "Voice Conversation")}</span>
               </label>
             )}
             {/* Language selector */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.3150rem" }}>
-              <span style={{ fontSize: "0.150rem", color: "var(--text-muted)" }}>
-                {language === "te" ? "భాష:" : language === "hi" ? "भाषा:" : "Language:"}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <span style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+                {uiT("nav.language", "Language")}:
               </span>
               <select
                 className="select"
@@ -559,7 +552,7 @@ export default function ChatbotPage() {
                 onChange={(e) => handleLanguageChange(e.target.value)}
                 style={{ minWidth: "120px", fontSize: "0.8125rem" }}
                 id="chatbot-language-selector"
-                aria-label="Select chatbot language"
+                aria-label={uiT("nav.switchLanguage", "Select chatbot language")}
               >
                 {LANGUAGES.map((lang) => (
                   <option key={lang.code} value={lang.code}>
@@ -572,13 +565,13 @@ export default function ChatbotPage() {
         </div>
 
         {/* ===== Messages ===== */}
-        <div className="chat-messages" role="log" aria-live="polite" aria-label="Chat messages">
+        <div className="chat-messages" role="log" aria-live="polite" aria-label={uiT("chatbot.title", "Chat messages")}>
           {messages.map((msg, i) => (
             <div key={i} style={{ display: "flex", flexDirection: "column" }}>
               <div className={`chat-bubble ${msg.role}`}>
                 {/* Voice source badge */}
                 {msg.role === "user" && msg.source === "voice" && (
-                  <div className="msg-source">🎤 Voice</div>
+                  <div className="msg-source">🎤 {uiT("chatbot.voiceBadge", "Voice")}</div>
                 )}
                 <div style={{ whiteSpace: "pre-wrap" }}>{msg.message}</div>
               </div>
@@ -590,18 +583,18 @@ export default function ChatbotPage() {
                     <button
                       className="tts-btn speaking"
                       onClick={stopSpeaking}
-                      aria-label="Stop reading response aloud"
+                      aria-label={uiT("chatbot.stop", "Stop")}
                     >
-                      ⏹ {language === "te" ? "ఆపు" : language === "hi" ? "रोकें" : "Stop"}
+                      ⏹ {uiT("chatbot.stop", "Stop")}
                     </button>
                   ) : (
                     <button
                       className="tts-btn"
                       onClick={() => speakText(msg.message, i)}
-                      aria-label="Read response aloud"
+                      aria-label={uiT("chatbot.listen", "Listen")}
                       disabled={isSpeaking && speakingMsgIndex !== i}
                     >
-                      🔊 {language === "te" ? "వినండి" : language === "hi" ? "सुनें" : "Listen"}
+                      🔊 {uiT("chatbot.listen", "Listen")}
                     </button>
                   )}
                 </div>
@@ -610,12 +603,12 @@ export default function ChatbotPage() {
               {/* Citations */}
               {msg.citations && msg.citations.length > 0 && (
                 <div style={{
-                  alignSelf: "flex-start", marginTop: "0.3150rem",
-                  padding: "0.625rem 0.8150rem", background: "var(--bg-sidebar)",
+                  alignSelf: "flex-start", marginTop: "0.5rem",
+                  padding: "0.625rem 0.875rem", background: "var(--bg-sidebar)",
                   borderRadius: "var(--radius-sm)", maxWidth: "80%", fontSize: "0.8125rem",
                 }}>
                   <div style={{ fontWeight: 600, marginBottom: "0.25rem", color: "var(--text-secondary)" }}>
-                    📚 {language === "te" ? "మూలాలు:" : language === "hi" ? "स्रोत:" : "Sources:"}
+                    📚 {uiT("chatbot.citationsHeading", "Sources")}:
                   </div>
                   {msg.citations.map((c, ci) => (
                     <Link
@@ -626,13 +619,13 @@ export default function ChatbotPage() {
                         padding: "0.125rem 0", fontSize: "0.8125rem",
                       }}
                     >
-                      {c.scheme_name} ({Math.round(c.relevance * 100)}%)
+                      {c.scheme_name} ({formatNumber(Math.round(c.relevance * 100), language)}%)
                     </Link>
                   ))}
                   {msg.confidence !== undefined && (
-                    <div style={{ marginTop: "0.25rem", color: "var(--text-muted)", fontSize: "0.150rem" }}>
-                      {language === "te" ? "నమ్మకం" : language === "hi" ? "विश्वास" : "Confidence"}:{" "}
-                      {Math.round(msg.confidence * 100)}%
+                    <div style={{ marginTop: "0.25rem", color: "var(--text-muted)", fontSize: "0.75rem" }}>
+                      {uiT("chatbot.confidence", "Confidence")}:{" "}
+                      {formatNumber(Math.round(msg.confidence * 100), language)}%
                     </div>
                   )}
                 </div>
@@ -665,9 +658,9 @@ export default function ChatbotPage() {
               <button
                 onClick={stopListening}
                 className="btn btn-ghost btn-sm"
-                style={{ marginLeft: "auto", fontSize: "0.150rem" }}
+                style={{ marginLeft: "auto", fontSize: "0.75rem" }}
               >
-                {language === "te" ? "ఆపు" : language === "hi" ? "रोकें" : "Stop"}
+                {uiT("chatbot.stop", "Stop")}
               </button>
             )}
           </div>
@@ -681,9 +674,9 @@ export default function ChatbotPage() {
             <button
               onClick={stopSpeaking}
               className="btn btn-ghost btn-sm"
-              style={{ marginLeft: "auto", fontSize: "0.150rem" }}
+              style={{ marginLeft: "auto", fontSize: "0.75rem" }}
             >
-              ⏹ {language === "te" ? "ఆపు" : language === "hi" ? "रोकें" : "Stop"}
+              ⏹ {uiT("chatbot.stop", "Stop")}
             </button>
           </div>
         )}
@@ -759,10 +752,10 @@ export default function ChatbotPage() {
             disabled={loading || isProcessing || isSpeaking || !sttSupported}
             aria-label={
               !sttSupported
-                ? (language === "te" ? "వాయిస్ ఇన్‌పుట్ అందుబాటులో లేదు" : language === "hi" ? "वॉइस इनपुट उपलब्ध नहीं" : "Voice input unavailable")
+                ? uiT("chatbot.micUnavailable", "Voice input unavailable")
                 : isListening
-                  ? (language === "te" ? "రికార్డింగ్ ఆపు" : language === "hi" ? "रिकॉर्डिंग बंद करें" : "Stop recording")
-                  : (language === "te" ? "వాయిస్ ఇన్‌పుట్ ప్రారంభించు" : language === "hi" ? "वॉइस इनपुट शुरू करें" : "Start voice input")
+                  ? uiT("chatbot.micStop", "Stop recording")
+                  : uiT("chatbot.micStart", "Start voice input")
             }
             title={!sttSupported ? err.stt_unsupported : t[voiceState]}
           >
@@ -773,24 +766,12 @@ export default function ChatbotPage() {
           <input
             ref={inputRef}
             className="input"
-            placeholder={
-              language === "te"
-                ? "ప్రభుత్వ పథకాల గురించి అడగండి..."
-                : language === "hi"
-                  ? "सरकारी योजनाओं के बारे में पूछें..."
-                  : "Ask about government schemes..."
-            }
+            placeholder={uiT("chatbot.inputPlaceholder", "Ask about government schemes...")}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={loading || isListening}
             autoFocus
-            aria-label={
-              language === "te"
-                ? "మీ ప్రశ్న టైప్ చేయండి"
-                : language === "hi"
-                  ? "अपना प्रश्न टाइप करें"
-                  : "Type your question"
-            }
+            aria-label={uiT("chatbot.typeQuestionAria", "Type your question")}
             style={{ flex: 1 }}
           />
 
@@ -799,7 +780,7 @@ export default function ChatbotPage() {
             type="submit"
             className="btn btn-primary"
             disabled={loading || !input.trim() || isListening}
-            aria-label={language === "te" ? "పంపు" : language === "hi" ? "भेजें" : "Send message"}
+            aria-label={uiT("chatbot.send", "Send message")}
             style={{ minWidth: "60px" }}
           >
             {loading ? "⏳" : "➤"}
@@ -809,39 +790,25 @@ export default function ChatbotPage() {
         {/* ===== Footer ===== */}
         <div
           style={{
-            padding: "0.3150rem 0 0.5rem",
+            padding: "0.5rem 0 0.5rem",
             textAlign: "center",
-            fontSize: "0.68150rem",
+            fontSize: "0.75rem",
             color: "var(--text-muted)",
           }}
         >
           {sttSupported ? (
             <>
-              🎤{" "}
-              {language === "te"
-                ? "మైక్రోఫోన్ బటన్ నొక్కి వాయిస్‌తో అడగండి"
-                : language === "hi"
-                  ? "माइक्रोफ़ोन बटन दबाकर आवाज़ से पूछें"
-                  : "Press the microphone button to ask with your voice"}
+              🎤 {uiT("chatbot.footerVoiceHint", "Press the microphone button to ask with your voice")}
               {voiceConversation && (
                 <span>
                   {" · "}
-                  {language === "te"
-                    ? "వాయిస్ సంభాషణ చేతనం"
-                    : language === "hi"
-                      ? "वॉइस वार्तालाप सक्रिय"
-                      : "Voice conversation active"}
+                  {uiT("chatbot.footerVoiceActive", "Voice conversation active")}
                 </span>
               )}
             </>
           ) : (
             <>
-              ⌨️{" "}
-              {language === "te"
-                ? "ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ అందుబాటులో లేదు. టెక్స్ట్ ఉపయోగించండి."
-                : language === "hi"
-                  ? "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं। टेक्स्ट उपयोग करें।"
-                  : "Voice input unavailable in this browser. Use text input."}
+              ⌨️ {uiT("chatbot.footerNoVoice", "Voice input unavailable in this browser. Use text input.")}
             </>
           )}
         </div>
