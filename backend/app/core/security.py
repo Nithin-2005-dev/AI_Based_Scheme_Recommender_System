@@ -52,6 +52,7 @@ def create_access_token(
     to_encode.update({
         "exp": expire,
         "iat": datetime.now(timezone.utc),
+        "jti": secrets.token_hex(16),
         "type": "access",
     })
     return jwt.encode(
@@ -75,6 +76,7 @@ def create_refresh_token(
     to_encode.update({
         "exp": expire,
         "iat": datetime.now(timezone.utc),
+        "jti": secrets.token_hex(16),
         "type": "refresh",
     })
     return jwt.encode(

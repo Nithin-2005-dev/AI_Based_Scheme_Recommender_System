@@ -137,7 +137,7 @@ export default function ProfilePage() {
 
         {/* Profile Completion */}
         <div className="card" style={{ marginBottom: "2rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.150rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
             <h4>{t("dashboard.statsProfileComplete", "Profile Completion")}</h4>
             <span style={{ fontWeight: 700, color: completion >= 70 ? "var(--success)" : "var(--warning)" }}>
               {formatNumber(Math.round(completion), language)}%

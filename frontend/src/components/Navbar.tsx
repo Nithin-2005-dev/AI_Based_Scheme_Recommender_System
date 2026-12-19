@@ -71,7 +71,7 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
       <div className="nav-inner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         {/* Logo */}
         <Link href="/" className="nav-logo" style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none" }}>
-          <span style={{ fontSize: "1.150rem" }}>🏛️</span>
+          <span style={{ fontSize: "1.75rem" }}>🏛️</span>
           <span style={{ fontWeight: 800, fontSize: "1.25rem", color: "var(--primary)" }}>{t("nav.logoText", "GovScheme AI")}</span>
         </Link>
 
@@ -110,7 +110,7 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
                       height: "18px",
                       background: "var(--error)",
                       borderRadius: "9999px",
-                      fontSize: "0.68150rem",
+                      fontSize: "0.6875rem",
                       color: "white",
                       display: "flex",
                       alignItems: "center",
@@ -188,7 +188,7 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
                       alignItems: "center",
                       gap: "0.5rem",
                       cursor: "pointer",
-                      fontSize: "0.8150rem",
+                      fontSize: "0.875rem",
                       fontWeight: language === opt.code ? 700 : 500,
                     }}
                   >

@@ -691,7 +691,7 @@ export default function ChatbotPage() {
           >
             <span>⚠️</span>
             <span>{voiceError}</span>
-            <span style={{ marginLeft: "auto", opacity: 0.5, fontSize: "0.150rem" }}>✕</span>
+            <span style={{ marginLeft: "auto", opacity: 0.5, fontSize: "0.75rem" }}>✕</span>
           </div>
         )}
 
@@ -704,10 +704,10 @@ export default function ChatbotPage() {
                 .replace("{selected}", langConfig.name)
                 .replace("{detected}", showLangMismatch.detected)}
             </span>
-            <div style={{ marginLeft: "auto", display: "flex", gap: "0.3150rem" }}>
+            <div style={{ marginLeft: "auto", display: "flex", gap: "0.375rem" }}>
               <button
                 className="btn btn-primary btn-sm"
-                style={{ fontSize: "0.68150rem" }}
+                style={{ fontSize: "0.6875rem" }}
                 onClick={() => {
                   setShowLangMismatch(null);
                   sendMessage(showLangMismatch.text, "voice");
@@ -717,7 +717,7 @@ export default function ChatbotPage() {
               </button>
               <button
                 className="btn btn-ghost btn-sm"
-                style={{ fontSize: "0.68150rem" }}
+                style={{ fontSize: "0.6875rem" }}
                 onClick={() => setShowLangMismatch(null)}
               >
                 ✕

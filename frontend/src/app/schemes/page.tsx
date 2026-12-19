@@ -183,7 +183,7 @@ function SchemesContent() {
                       animationDelay: `${i * 0.05}s`,
                     }}
                   >
-                    <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.150rem", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
                       <span className={`badge ${scheme.level === "Central" ? "badge-primary" : "badge-accent"}`}>
                         {scheme.level === "Central" ? t("schemes.centralLevel", "Central") : t("schemes.stateLevel", "State")}
                       </span>
@@ -195,10 +195,10 @@ function SchemesContent() {
                     </div>
                     <h4
                       style={{
-                        marginBottom: "0.150rem",
+                        marginBottom: "0.75rem",
                         color: "var(--text)",
                         lineHeight: 1.3,
-                        fontSize: "0.93150rem",
+                        fontSize: "0.9375rem",
                       }}
                     >
                       {scheme.scheme_name}
@@ -219,7 +219,7 @@ function SchemesContent() {
                     <div
                       style={{
                         marginTop: "auto",
-                        paddingTop: "0.150rem",
+                        paddingTop: "0.75rem",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
@@ -252,7 +252,7 @@ function SchemesContent() {
                   alignItems: "center",
                   padding: "0 1rem",
                   color: "var(--text-muted)",
-                  fontSize: "0.8150rem",
+                  fontSize: "0.875rem",
                 }}
               >
                 {t("schemes.pageOf", `Page ${page} of ${totalPages}`, { current: page, total: totalPages })}
