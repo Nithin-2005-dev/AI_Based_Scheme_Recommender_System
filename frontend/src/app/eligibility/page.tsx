@@ -39,7 +39,7 @@ interface EligibilityData {
 
 export default function EligibilityPage() {
   const router = useRouter();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [data, setData] = useState<EligibilityData | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"eligible" | "ineligible">("eligible");
@@ -82,9 +82,10 @@ export default function EligibilityPage() {
   }, [tab, page, search, category, stateFilter, language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const token = localStorage.getItem("access_token");
     if (token) loadData();
-  }, [loadData]);
+  }, [loadData, isHydrated]);
 
   const toggleExpand = (id: number) => {
     const newSet = new Set(expandedCards);

@@ -24,7 +24,7 @@ interface NotificationItem {
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -53,13 +53,14 @@ export default function NotificationsPage() {
   }, [page, filter, language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const token = localStorage.getItem("access_token");
     if (!token) {
       router.push("/auth/login");
       return;
     }
     loadNotifications();
-  }, [loadNotifications, router]);
+  }, [loadNotifications, router, isHydrated]);
 
   const markRead = async (id: number) => {
     try {

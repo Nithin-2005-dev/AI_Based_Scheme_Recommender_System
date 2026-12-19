@@ -31,7 +31,7 @@ interface Recommendation {
 
 export default function RecommendationsPage() {
   const router = useRouter();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [profileSummary, setProfileSummary] = useState<Record<string, unknown>>({});
@@ -56,6 +56,7 @@ export default function RecommendationsPage() {
   }, [language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const token = localStorage.getItem("access_token");
     if (!token) {
       router.push("/auth/login");
@@ -63,7 +64,7 @@ export default function RecommendationsPage() {
     }
     api.getUnreadCount().then((d) => setUnreadCount(d.unread_count)).catch(() => {});
     loadRecommendations();
-  }, [router, loadRecommendations]);
+  }, [router, loadRecommendations, isHydrated]);
 
   const toggleExpand = (index: number) => {
     const newSet = new Set(expandedCards);

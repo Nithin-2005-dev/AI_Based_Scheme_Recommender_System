@@ -21,7 +21,7 @@ interface SearchResult {
 
 function SearchContent() {
   const searchParams = useSearchParams();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
@@ -52,12 +52,13 @@ function SearchContent() {
   }, [category, level, language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const q = searchParams.get("q");
     if (q) {
       setQuery(q);
       doSearch(q, 1);
     }
-  }, [searchParams, doSearch]);
+  }, [searchParams, doSearch, isHydrated]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLanguage } from "@/context/LanguageContext";
@@ -19,6 +19,17 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
   const [unread, setUnread] = useState(unreadCount);
   const [darkMode, setDarkMode] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -119,7 +130,7 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
           ) : null}
 
           {/* Language Selector Dropdown */}
-          <div style={{ position: "relative" }}>
+          <div ref={langMenuRef} style={{ position: "relative" }}>
             <button
               onClick={() => setLangMenuOpen(!langMenuOpen)}
               className="btn btn-ghost btn-sm"
@@ -127,13 +138,13 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
                 display: "flex",
                 alignItems: "center",
                 gap: "0.35rem",
-                padding: "0.4rem 0.150rem",
+                padding: "0.4rem 0.75rem",
                 borderRadius: "var(--radius-sm)",
                 border: "1px solid var(--border)",
                 background: "var(--bg-card)",
                 cursor: "pointer",
                 fontWeight: 600,
-                fontSize: "0.8150rem",
+                fontSize: "0.875rem",
               }}
               title={t("nav.switchLanguage", "Switch Language")}
               aria-label={t("nav.switchLanguage", "Switch Language")}
@@ -153,7 +164,7 @@ export default function Navbar({ unreadCount = 0 }: NavbarProps) {
                   border: "1px solid var(--border)",
                   borderRadius: "var(--radius)",
                   boxShadow: "var(--shadow-lg)",
-                  minWidth: "300px",
+                  minWidth: "180px",
                   zIndex: 1000,
                   overflow: "hidden",
                 }}

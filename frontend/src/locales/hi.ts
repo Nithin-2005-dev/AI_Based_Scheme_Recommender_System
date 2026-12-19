@@ -367,7 +367,7 @@ export const hi = {
     eduPhd: "पीएचडी (PhD)",
     eduDiploma: "डिप्लोमा",
     eduIti: "आईटीआई (ITI)",
-    catGeneral: "सामान्य / ओसी (General)",
+    catGeneral: "सामान्य / ओसी",
     catObc: "अन्य पिछड़ा वर्ग (OBC)",
     catSc: "अनुसूचित जाति (SC)",
     catSt: "अनुसूचित जनजाति (ST)",

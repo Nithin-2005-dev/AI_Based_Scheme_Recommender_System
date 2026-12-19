@@ -151,10 +151,15 @@ class RAGChatbot:
             Format response → Translate to user's language → Return
           If general question → Existing RAG pipeline → Translate → Return
         """
-        # Respect user's selected UI language; only switch if user explicitly wrote in Telugu/Hindi script
-        detected_lang = detect_language(message)
-        if detected_lang in ("te", "hi"):
-            language = detected_lang
+        # Respect user's selected UI language; only switch if user explicitly wrote in Telugu/Hindi Unicode script
+        has_te_script = any("\u0C00" <= c <= "\u0C7F" for c in message)
+        has_hi_script = any("\u0900" <= c <= "\u097F" for c in message)
+        if has_te_script and not has_hi_script:
+            language = "te"
+        elif has_hi_script and not has_te_script:
+            language = "hi"
+        elif has_te_script or has_hi_script:
+            language = detect_language(message)
         else:
             language = normalize_lang(language)
 

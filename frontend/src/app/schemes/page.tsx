@@ -21,7 +21,7 @@ interface Scheme {
 
 function SchemesContent() {
   const searchParams = useSearchParams();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [schemes, setSchemes] = useState<Scheme[]>([]);
   const [categories, setCategories] = useState<{ name: string; count: number }[]>([]);
   const [total, setTotal] = useState(0);
@@ -63,9 +63,10 @@ function SchemesContent() {
   }, []);
 
   useEffect(() => {
+    if (!isHydrated) return;
     loadSchemes();
     loadCategories();
-  }, [loadSchemes, loadCategories]);
+  }, [loadSchemes, loadCategories, isHydrated]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

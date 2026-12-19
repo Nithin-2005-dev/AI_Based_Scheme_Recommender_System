@@ -506,9 +506,11 @@ def detect_language(text: str) -> str:
     if any(k in text.lower() for k in te_keywords):
         return "te"
 
-    # Transliterated Hindi keywords
-    hi_keywords = ["yojana", "patrata", "sarkari", "hindi", "kripya", "kaise", "batao"]
+    # Transliterated Hindi keywords (exclude generic "yojana" when English question words are present)
+    hi_keywords = ["patrata", "sarkari", "kripya", "kaise", "batao"]
     if any(k in text.lower() for k in hi_keywords):
+        return "hi"
+    if "yojana" in text.lower() and not any(w in text.lower() for w in ["what", "how", "am i", "eligible", "tell me", "about", "scheme"]):
         return "hi"
 
     return "en"

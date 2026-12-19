@@ -39,7 +39,7 @@ interface EligibilityResult {
 export default function SchemeDetailPage() {
   const params = useParams();
   const slug = params.slug as string;
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [scheme, setScheme] = useState<SchemeDetail | null>(null);
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
   const [checkingEligibility, setCheckingEligibility] = useState(false);
@@ -61,10 +61,11 @@ export default function SchemeDetailPage() {
   }, [slug, language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const token = localStorage.getItem("access_token");
     setIsLoggedIn(!!token);
     loadScheme();
-  }, [loadScheme]);
+  }, [loadScheme, isHydrated]);
 
   const checkEligibility = useCallback(async () => {
     if (!scheme) return;

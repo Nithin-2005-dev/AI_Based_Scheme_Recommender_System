@@ -5,6 +5,7 @@ import { translations, SUPPORTED_LANGUAGES, SupportedLanguage, LanguageOption } 
 
 interface LanguageContextType {
   language: SupportedLanguage;
+  isHydrated: boolean;
   setLanguage: (lang: SupportedLanguage) => void;
   t: (key: string, fallback?: string, vars?: Record<string, string | number>) => string;
   supportedLanguages: LanguageOption[];
@@ -12,6 +13,7 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType>({
   language: "en",
+  isHydrated: false,
   setLanguage: () => {},
   t: (key: string, fallback?: string) => fallback || key,
   supportedLanguages: SUPPORTED_LANGUAGES,
@@ -103,7 +105,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t, supportedLanguages: SUPPORTED_LANGUAGES }}>
+    <LanguageContext.Provider value={{ language, isHydrated, setLanguage, t, supportedLanguages: SUPPORTED_LANGUAGES }}>
       {children}
     </LanguageContext.Provider>
   );

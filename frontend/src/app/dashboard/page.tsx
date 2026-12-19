@@ -40,7 +40,7 @@ interface Notification {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { language, t } = useLanguage();
+  const { language, isHydrated, t } = useLanguage();
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -87,6 +87,7 @@ export default function DashboardPage() {
   }, [language]);
 
   useEffect(() => {
+    if (!isHydrated) return;
     const token = localStorage.getItem("access_token");
     if (!token) {
       router.push("/auth/login");
@@ -97,7 +98,7 @@ export default function DashboardPage() {
     if (stored) setUser(JSON.parse(stored));
 
     loadDashboard();
-  }, [router, loadDashboard]);
+  }, [router, loadDashboard, isHydrated]);
 
   if (loading) {
     return (
@@ -142,7 +143,7 @@ export default function DashboardPage() {
               <div>
                 <h4 style={{ marginBottom: "0.5rem" }}>{t("dashboard.completeProfile", "Complete your profile for better recommendations")}</h4>
                 <p style={{ opacity: 0.8, fontSize: "0.93150rem" }}>
-                  {t("dashboard.profileIsComplete", `Profile is ${profileCompletion}% complete. Add more details to get accurate scheme matches.`, { count: profileCompletion })}
+                  {t("dashboard.profileIsComplete", `Profile is ${profileCompletion}% complete. Add more details to get accurate scheme matches.`, { count: formatNumber(Math.round(profileCompletion), language) })}
                 </p>
                 <div className="progress-bar" style={{ marginTop: "0.150rem", maxWidth: "300px", background: "rgba(255,255,255,0.2)" }}>
                   <div className="progress-bar-fill partial" style={{ width: `${profileCompletion}%` }} />
